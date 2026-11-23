@@ -1,0 +1,526 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Docs · robot_collision</title>
+<meta name="description" content="Install, the Python API, the command line, the ACM type and the viewer.">
+<meta name="theme-color" content="#0f3b5f">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;family=Space+Grotesk:wght@500;700&amp;display=swap">
+<script>try{var t=localStorage.getItem('rc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+:root{--pt-font-base:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;--pt-font-display:'Space Grotesk','Inter',ui-sans-serif,system-ui,sans-serif;--pt-font-mono:'JetBrains Mono',ui-monospace,'SFMono-Regular',Menlo,monospace;
+--pt-bg:#ffffff;--pt-bg-soft:#f2f6fa;--pt-bg-deep:#0a1f33;--pt-on-deep:#e8f0f8;--pt-text:#0b1b2b;--pt-text-2:#3d5166;--pt-text-3:#6b7d90;--pt-line:#d9e2ec;
+--pt-brand:#0f4c81;--pt-brand-2:#1763a6;--pt-brand-soft:rgba(15,76,129,.1);--pt-accent:#c98a00;--pt-accent-soft:rgba(229,165,0,.16);
+--pt-rung-factory:#8c98a6;--pt-rung-analytic:#2f7fd8;--pt-rung-tuned:#d99500;--pt-rung-oracle:#7c3aed;--pt-warn:#d6402b;
+--pt-radius:14px;--pt-radius-sm:8px;--pt-border-w:1px;--pt-shadow:0 1px 2px rgba(10,31,51,.06),0 8px 24px rgba(10,31,51,.06);
+--pt-display-weight:700;--pt-display-tracking:-0.025em;--pt-logo-body:#0f4c81;--pt-logo-belly:#c9d6e3;--pt-logo-fin:#f0ad00;
+--c-kw:#7c2fa8;--c-str:#2a7a2a;--c-num:#b35c00;--c-com:#6b7d90;--c-fn:#1763a6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--pt-bg:#07131f;--pt-bg-soft:#0c1d2e;--pt-bg-deep:#040c15;--pt-text:#e6edf5;--pt-text-2:#a9b8c8;--pt-text-3:#7a8b9c;--pt-line:#1b3046;
+--pt-brand:#5fb0ff;--pt-brand-2:#8cc6ff;--pt-brand-soft:rgba(95,176,255,.14);--pt-accent:#ffc21a;--pt-accent-soft:rgba(255,194,26,.14);
+--pt-rung-factory:#7b8794;--pt-rung-analytic:#5fa8ff;--pt-rung-tuned:#ffc21a;--pt-rung-oracle:#b38cff;--pt-warn:#ff6b57;
+--pt-shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);--pt-logo-body:#3d8fe0;--pt-logo-belly:#c9d6e3;--pt-logo-fin:#ffc21a;
+--c-kw:#c792ea;--c-str:#9ece6a;--c-num:#ff9e64;--c-com:#7a8b9c;--c-fn:#8cc6ff}}
+:root[data-theme="dark"]{--pt-bg:#07131f;--pt-bg-soft:#0c1d2e;--pt-bg-deep:#040c15;--pt-text:#e6edf5;--pt-text-2:#a9b8c8;--pt-text-3:#7a8b9c;--pt-line:#1b3046;
+--pt-brand:#5fb0ff;--pt-brand-2:#8cc6ff;--pt-brand-soft:rgba(95,176,255,.14);--pt-accent:#ffc21a;--pt-accent-soft:rgba(255,194,26,.14);
+--pt-rung-factory:#7b8794;--pt-rung-analytic:#5fa8ff;--pt-rung-tuned:#ffc21a;--pt-rung-oracle:#b38cff;--pt-warn:#ff6b57;
+--pt-shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);--pt-logo-body:#3d8fe0;--pt-logo-belly:#c9d6e3;--pt-logo-fin:#ffc21a;
+--c-kw:#c792ea;--c-str:#9ece6a;--c-num:#ff9e64;--c-com:#7a8b9c;--c-fn:#8cc6ff}
+*{box-sizing:border-box}
+html{overflow-x:hidden;scroll-padding-top:80px}
+body{margin:0;background:var(--pt-bg);color:var(--pt-text);font:16px/1.6 var(--pt-font-base);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+a{color:var(--pt-brand)}
+h1,h2{font-family:var(--pt-font-display);font-weight:var(--pt-display-weight);letter-spacing:var(--pt-display-tracking);line-height:1.05;margin:0}
+/* nav: VitePress' bar */
+.nav{position:sticky;top:0;z-index:10;background:var(--pt-bg);border-bottom:1px solid var(--pt-line)}
+.nav-in{max-width:1376px;margin:0 auto;min-height:64px;padding:0 32px;display:flex;align-items:center;gap:24px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--pt-text);text-decoration:none;font-weight:700;font-size:16px;letter-spacing:-.01em}
+.brand .mark{width:30px;height:auto}
+.nav-links{margin-left:auto;display:flex;align-items:center;gap:24px}
+.nav-links a{color:var(--pt-text);text-decoration:none;font-size:14px;font-weight:500;white-space:nowrap}
+.nav-links a:hover,.nav-links a.on{color:var(--pt-brand)}
+.nav-links .soon{color:var(--pt-text-3);font-size:14px;white-space:nowrap}
+.theme{margin-left:8px;width:40px;height:22px;border-radius:11px;border:1px solid var(--pt-line);background:var(--pt-bg-soft);cursor:pointer;position:relative;padding:0;flex:none}
+.theme::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--pt-bg);box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .2s}
+.is-dark .theme::after{transform:translateX(18px)}
+/* landing (Landing.vue) */
+.pt-landing{--gap:clamp(48px,7vw,96px);max-width:1180px;margin:0 auto;padding:24px 24px 96px}
+.pt-landing section{margin-top:var(--gap)}
+.pt-landing section.hero{margin-top:clamp(16px,4vw,48px)}
+.section-head{max-width:760px;margin-bottom:24px}
+.section-head h2{font-size:clamp(26px,3.4vw,38px)}
+.section-head p{margin:10px 0 0;color:var(--pt-text-2);font-size:16px;line-height:1.6}
+.hero{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(24px,4vw,56px);align-items:center}
+.eyebrow{margin:0 0 14px;color:var(--pt-accent);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.tin-label{display:inline-block;margin-bottom:14px;padding:4px 12px;background:var(--pt-brand);color:var(--pt-bg);font-size:11.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;border-radius:3px}
+/* WHY this size: robot_collision is 15 characters; at pidtuna's 92px it wraps in the hero's copy column */
+.wordmark{display:flex;align-items:center;gap:12px;font-size:clamp(28px,3.25vw,48px);min-width:0;white-space:nowrap}
+.wordmark .mark{width:1.05em;height:auto;flex:none}
+.wordmark .word{min-width:0}
+.cursor{color:var(--pt-accent);margin-left:-10px;animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.cursor{animation:none}}
+.lead{margin:22px 0 0;font-size:clamp(19px,2vw,23px);line-height:1.45;font-weight:600}
+.sub{margin:14px 0 0;color:var(--pt-text-2);font-size:16px;line-height:1.6}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+.btn{display:inline-flex;align-items:center;padding:10px 18px;border:var(--pt-border-w) solid var(--pt-line);border-radius:var(--pt-radius-sm);color:var(--pt-text);font-weight:600;font-size:15px;text-decoration:none;transition:background .15s,border-color .15s}
+.btn:hover{border-color:var(--pt-brand)}
+.btn.primary{background:var(--pt-brand);border-color:var(--pt-brand);color:var(--pt-bg)}
+.btn.primary:hover{background:var(--pt-brand-2)}
+.btn.ghost{border-color:transparent;color:var(--pt-text-2)}
+.btn.soon{cursor:default;font-weight:500}
+.btn.soon:hover{border-color:transparent}
+/* 1 · Yellowfin: the deep-ocean hero panel; the CH1/CH2 readout is Scope's, kept for its numbers */
+.hero-stage{position:relative;min-width:0;padding:38px 14px 14px;border-radius:calc(var(--pt-radius) + 6px);background:radial-gradient(120% 90% at 85% 0%,rgba(255,194,26,.12),transparent 55%),linear-gradient(160deg,#0f4c81 0%,#0a1f33 70%);box-shadow:var(--pt-shadow)}
+.hero-stage video{display:block;width:100%;height:auto;aspect-ratio:16/10;border-radius:var(--pt-radius-sm);background:#000}
+.scope-readout{position:absolute;top:11px;left:16px;right:16px;display:flex;justify-content:space-between;gap:10px;font:12px/1.2 var(--pt-font-mono);white-space:nowrap}
+.scope-readout .ch1{color:#b8c6d4}.scope-readout .ch2{color:#ffc21a;font-weight:600}.scope-readout .mid{color:rgba(232,240,248,.55);overflow:hidden;text-overflow:ellipsis}
+.hero-stage .caption{color:rgba(232,240,248,.72);margin:10px 2px 0;font-size:13px;line-height:1.5}
+.hero-stage .caption a{color:#ffc21a}
+.hero-stage .caption code{background:rgba(255,255,255,.08);color:#e8f0f8}
+.hero-stage .caption .was{display:block;margin-top:6px;color:rgba(255,194,26,.85)}
+/* proof table */
+.table{border:var(--pt-border-w) solid var(--pt-line);border-radius:var(--pt-radius);overflow:hidden}
+.tr{display:grid;grid-template-columns:minmax(170px,1.5fr) 76px 76px 86px 92px 84px minmax(120px,1.5fr);gap:12px;align-items:center;padding:11px 16px;border-top:1px solid var(--pt-line);color:var(--pt-text);text-decoration:none}
+a.tr:hover{background:var(--pt-bg-soft)}
+.tr.head{border-top:0;background:var(--pt-bg-soft);color:var(--pt-text-3);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.tr.head>span{white-space:nowrap}.tr.head .short{display:none}
+.tr.head .bars{display:block;height:auto;letter-spacing:.02em;text-transform:none;font-weight:600}
+.tr.head .k{display:inline-block;width:10px;height:5px;border-radius:3px;margin:0 3px 1px 6px}
+.k.brute,.b.brute{background:var(--pt-rung-factory)}.k.fast,.b.fast{background:var(--pt-rung-tuned)}
+.name strong{display:block;font-size:15px}
+.name small{color:var(--pt-text-3);font-size:12px}
+.num{text-align:right;font-family:var(--pt-font-mono);font-variant-numeric:tabular-nums;font-size:14px}
+.tr.head .num{font-family:var(--pt-font-base)}
+.num.brute{color:var(--pt-text-3)}.num.fast{font-weight:700}.num.speed{color:var(--pt-text-2)}
+.verdict{font-family:var(--pt-font-mono);font-size:13px;font-weight:700}
+.tr.head .verdict{font-family:var(--pt-font-base);font-size:12px}
+.verdict small{margin-left:4px;color:var(--pt-text-3);font-weight:400}
+.verdict[data-pass='yes']{color:var(--pt-brand)}.verdict[data-pass='no']{color:var(--pt-warn)}
+.verdict[data-pass='partial']{color:var(--pt-text-2)}.verdict.dim{color:var(--pt-text-3);font-weight:400}
+.bars{display:grid;gap:3px}
+.b{display:block;height:5px;border-radius:3px}
+.footnote{margin-top:14px;max-width:820px;color:var(--pt-text-2);font-size:14px;line-height:1.6}
+/* pipeline */
+.stages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.stages li{border:var(--pt-border-w) solid var(--pt-line);border-radius:var(--pt-radius);background:var(--pt-bg);transition:border-color .15s,transform .15s}
+.stages li:hover{border-color:var(--pt-brand);transform:translateY(-2px)}
+.stages li a{display:block;height:100%;padding:14px;color:inherit;text-decoration:none}
+.stages li.out{background:var(--pt-brand-soft);border-color:var(--pt-brand);grid-column:span 2}
+.stages .n,.doc h2 .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--pt-accent-soft);color:var(--pt-accent);font-family:var(--pt-font-mono);font-weight:700;font-size:14px;letter-spacing:0}
+.stages strong{display:block;margin-top:10px;font-size:15px}
+.stages p{margin:6px 0 0;color:var(--pt-text-2);font-size:13.5px;line-height:1.5}
+.stages code{font-size:12px}
+.more{margin-top:14px;font-size:14px}
+/* code */
+code{font-family:var(--pt-font-mono);font-size:.875em;background:var(--pt-bg-soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.code{position:relative;margin:0 0 16px;background:var(--pt-bg-soft);border-radius:var(--pt-radius-sm)}
+.code .lang{position:absolute;top:5px;right:12px;font-size:11px;line-height:1;color:var(--pt-text-3);font-family:var(--pt-font-base)}
+.code pre,pre.out{margin:0;padding:20px 24px;overflow-x:auto;font:13.5px/1.7 var(--pt-font-mono)}
+.code pre{padding-top:24px}
+.code pre code,pre.out code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+pre.out{margin:-8px 0 16px;background:var(--pt-bg);border:1px solid var(--pt-line);border-radius:var(--pt-radius-sm);color:var(--pt-text-2);font-size:12.5px;padding:12px 24px}
+.code .k,.code .kn,.code .kd,.code .kc,.code .ow,.code .nb,.code .bp{color:var(--c-kw)}
+.code .s,.code .s1,.code .s2,.code .sd,.code .si,.code .sa{color:var(--c-str)}
+.code .m,.code .mi,.code .mf{color:var(--c-num)}
+.code .c,.code .c1,.code .cm{color:var(--c-com);font-style:italic}
+.code .nf,.code .fm{color:var(--c-fn)}
+.quick-code{max-width:860px}
+/* promises */
+.promises{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.promise{padding:20px;border-top:3px solid var(--pt-accent);background:var(--pt-bg-soft);border-radius:var(--pt-radius-sm)}
+.promise strong{font-size:16px}
+.promise p{margin:8px 0 0;color:var(--pt-text-2);font-size:14px;line-height:1.55}
+.cta{display:flex;align-items:center;gap:16px;padding-top:32px;border-top:1px solid var(--pt-line);color:var(--pt-text-2)}
+.cta .mark{width:56px;flex:none}
+.cta p{margin:0;font-size:16px}
+footer{border-top:1px solid var(--pt-line);padding:24px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;color:var(--pt-text-2);font-size:13.5px}
+footer code{font-size:12px}
+/* doc pages: VitePress' docs layout, re-made */
+.doc-wrap{max-width:1376px;margin:0 auto;padding:32px 32px 96px;display:grid;grid-template-columns:232px minmax(0,1fr);gap:48px}
+.side{position:sticky;top:88px;align-self:start;max-height:calc(100vh - 104px);overflow-y:auto;font-size:14px}
+.side-menu>summary{display:none}
+.side-group{padding:0 0 14px;margin-bottom:14px;border-bottom:1px solid var(--pt-line)}
+.side-title{margin:0 0 6px;font-weight:700;font-size:14px}
+.side ul{list-style:none;margin:0;padding:0}
+.side li a{display:block;padding:3px 0;color:var(--pt-text-2);text-decoration:none;line-height:1.45}
+.side li a:hover,.side li a.here{color:var(--pt-brand)}
+.doc{min-width:0;max-width:980px}
+.doc h1,main.wide h1{font-size:clamp(30px,4vw,40px);margin:0 0 14px}
+.doc h2{font-size:clamp(22px,2.6vw,28px);margin:56px 0 14px;padding-top:24px;border-top:1px solid var(--pt-line);display:flex;align-items:center;gap:12px;line-height:1.2}
+.doc h3{font-family:var(--pt-font-display);font-size:18px;margin:28px 0 8px;letter-spacing:-.01em}
+.doc p,.doc li{max-width:820px}
+.doc p{margin:0 0 14px}
+.lede{font-size:17px;color:var(--pt-text-2);max-width:820px;margin:0 0 8px}
+.note{color:var(--pt-text-3);font-size:13.5px;max-width:860px}
+.prose table{display:block;overflow-x:auto;max-width:100%;border-collapse:collapse;font-size:13.5px;margin:8px 0 16px}
+.prose th,.prose td{padding:7px 10px;border:1px solid var(--pt-line);text-align:left;vertical-align:top}
+.prose th{background:var(--pt-bg-soft)}
+.prose pre,.handoff pre{background:var(--pt-bg-soft);border-radius:var(--pt-radius-sm);padding:16px 20px;overflow-x:auto;font:13px/1.6 var(--pt-font-mono)}
+.prose pre code,.handoff pre code{background:none;padding:0;overflow-wrap:normal}
+.quote{margin:8px 0 18px;padding:14px 18px;border-left:4px solid var(--pt-accent);background:var(--pt-bg-soft);border-radius:0 var(--pt-radius-sm) var(--pt-radius-sm) 0;max-width:820px}
+.quote p{margin:0;font-size:16px;line-height:1.6}
+.quote cite{display:block;margin-top:6px;color:var(--pt-text-3);font-style:normal;font-size:13px}
+.ref{padding:12px 0;border-top:1px solid var(--pt-line)}
+.ref .sig code{font-size:13px;background:none;padding:0;color:var(--pt-text);font-weight:600}
+.ref .where{color:var(--pt-text-3);font:12px var(--pt-font-mono);margin-top:2px}
+.ref p{margin:6px 0 0;color:var(--pt-text-2);font-size:14.5px}
+ul.refs{padding-left:18px}ul.refs li{margin:4px 0;font-size:14.5px;color:var(--pt-text-2)}
+.limits li{margin:8px 0}
+.legend-list{list-style:none;padding:0}.legend-list li{margin:6px 0}
+details.fold{border:var(--pt-border-w) solid var(--pt-line);border-radius:var(--pt-radius);padding:0 18px;margin:8px 0 18px}
+details.fold>summary{cursor:pointer;padding:12px 0;font-weight:600;color:var(--pt-brand)}
+details.fold[open]>summary{border-bottom:1px solid var(--pt-line);margin-bottom:12px}
+/* tables, figures, charts */
+.scroll{overflow-x:auto;max-width:100%}
+table.t{border-collapse:collapse;font-size:13.5px;background:var(--pt-bg);border:1px solid var(--pt-line);margin:8px 0 16px}
+table.t th,table.t td{padding:7px 10px;border-bottom:1px solid var(--pt-line);text-align:left;vertical-align:top}
+table.t th{background:var(--pt-bg-soft);color:var(--pt-text-2);font-weight:600;font-size:12.5px}
+table.t td code{overflow-wrap:normal;white-space:nowrap}
+.num-table td{font-variant-numeric:tabular-nums;white-space:nowrap}
+td.r,th.r{text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.nowrap{white-space:nowrap}
+.ok{color:var(--pt-brand);font-weight:600}.bad{color:var(--pt-warn)}
+.funnel .what{color:var(--pt-text-3);font-size:12px;max-width:440px}
+.funnel .barcell{min-width:220px;white-space:nowrap}
+.funnel .bar{display:inline-block;height:12px;border-radius:0 4px 4px 0;background:var(--pt-rung-factory);vertical-align:-1px;max-width:150px;margin-right:6px}
+.funnel .bar.hot{background:var(--pt-rung-tuned)}.funnel .bar.rt{background:var(--pt-rung-analytic)}
+.vs{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.vs.v-checked{background:#3d7fd9}.vs.v-never{background:rgba(140,150,165,.20);box-shadow:inset 0 0 0 1px rgba(140,150,165,.35)}
+.vs.v-adjacent{background:rgba(140,150,165,.62)}.vs.v-default{background:rgba(155,135,210,.72)}.vs.v-always{background:rgba(80,170,145,.78)}
+.vs.ring{box-shadow:inset 0 0 0 2px #e0a030}
+.shot{margin:0;border:var(--pt-border-w) solid var(--pt-line);border-radius:var(--pt-radius);overflow:hidden;background:var(--pt-bg)}
+.shot img,.shot video{display:block;width:100%;height:auto;background:#111;border-bottom:1px solid var(--pt-line)}
+.shot.wide{margin:12px 0 20px;max-width:900px}
+.shot.narrow img{max-height:560px;width:auto;max-width:100%;margin:0 auto}
+.shot figcaption{padding:10px 14px 12px;color:var(--pt-text-2);font-size:13.5px;line-height:1.5}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:12px 0}
+.mcard{background:var(--pt-bg);border:1px solid var(--pt-line);border-radius:var(--pt-radius);padding:12px 4px 6px;min-width:0;max-width:820px}
+/* WHY: the widget's hover crosshair paints its label white (made for viser's dark panel); keep page ink here */
+.mcard .rcm-lab,.mcard .rcm-num{color:var(--pt-text)!important}
+.chart{overflow-x:auto;max-width:100%;margin:8px 0 4px}
+.chart-svg{display:block;width:100%;min-width:560px;max-width:780px;height:auto}
+.chart-svg text{font:12px var(--pt-font-base);fill:var(--pt-text)}
+.chart-svg .axis{fill:var(--pt-text-3);font-size:11px}.chart-svg .val{fill:var(--pt-text-3);font-size:11.5px}.chart-svg .val.strong{fill:var(--pt-text);font-weight:600}
+.chart-svg .grid{stroke:var(--pt-line);stroke-width:1}
+.chart-svg .m-brute{fill:var(--pt-rung-factory)}.chart-svg .m-fast{fill:var(--pt-rung-tuned)}
+.chart-svg .line{fill:none;stroke-width:2;stroke-linejoin:round}
+.chart-svg .line.s1{stroke:var(--pt-rung-analytic)}.chart-svg .line.s2{stroke:var(--pt-rung-tuned)}.chart-svg .line.s3{stroke:var(--pt-rung-oracle)}
+.chart-svg .dot{stroke:var(--pt-bg);stroke-width:2}.chart-svg .dot.s1{fill:var(--pt-rung-analytic)}.chart-svg .dot.s2{fill:var(--pt-rung-tuned)}.chart-svg .dot.s3{fill:var(--pt-rung-oracle)}
+.chart-svg .mark10k{stroke:var(--pt-text-3);stroke-dasharray:4 4;stroke-width:1.2}
+.legend-row{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;margin:6px 0 0}
+.sw-l{display:inline-block}.sw-l i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.sw-l i.s1{background:var(--pt-rung-analytic)}.sw-l i.s2{background:var(--pt-rung-tuned)}.sw-l i.s3{background:var(--pt-rung-oracle)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px;margin:10px 0}
+.card{background:var(--pt-bg-soft);border-radius:var(--pt-radius-sm);padding:14px 16px;font-size:14.5px}
+.card h3{margin:0 0 6px}.card p{margin:4px 0}
+/* examples */
+main.wide{max-width:1240px;margin:0 auto;padding:32px 24px 96px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 8px}
+.chips a{padding:5px 12px;border:1px solid var(--pt-line);border-radius:999px;font-size:13.5px;text-decoration:none;color:var(--pt-text)}
+.chips a:hover{border-color:var(--pt-brand);color:var(--pt-brand)}
+.ex{margin-top:48px;padding-top:28px;border-top:1px solid var(--pt-line)}
+.ex-head h2{font-size:clamp(22px,2.6vw,30px);display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.ex-head h2 code{font-size:14px;font-weight:500}
+.ex-head p{color:var(--pt-text-2);margin:8px 0 16px;max-width:820px}
+.ex-body{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:24px;align-items:start}
+.ex-info{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ex-info .code{margin:0}
+.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.facts dt{color:var(--pt-text-3)}.facts dd{margin:0}
+/* report */
+.handoff{background:var(--pt-bg-soft);border-left:4px solid var(--pt-accent);border-radius:var(--pt-radius-sm);padding:6px 22px 14px;margin:8px 0 0}
+.handoff h3{font-family:var(--pt-font-display);font-size:19px;margin:18px 0 6px}
+.handoff li{margin:3px 0}.handoff p,.handoff li{max-width:900px}
+@media (max-width:960px){.hero{grid-template-columns:1fr}.wordmark{font-size:clamp(28px,8.2vw,52px)}.stages{grid-template-columns:repeat(2,minmax(0,1fr))}.stages li.out{grid-column:1/-1}
+.promises,.ex-body,.grid2{grid-template-columns:1fr}
+.nav-in{flex-wrap:wrap;gap:6px 16px;padding:10px 16px 0;min-height:0}.theme{margin-left:auto}
+.nav-links{order:3;width:100%;margin:0;gap:18px;overflow-x:auto;padding:4px 0 10px}.nav-links .soon{display:none}
+html{scroll-padding-top:110px}
+.doc-wrap{grid-template-columns:1fr;gap:16px;padding:20px 16px 80px}
+.side{position:static;max-height:none;overflow:visible}
+.side-menu{border:1px solid var(--pt-line);border-radius:var(--pt-radius-sm);padding:0 14px}
+.side-menu>summary{display:block;cursor:pointer;padding:10px 0;font-weight:600;color:var(--pt-brand)}
+.side-menu[open]>summary{border-bottom:1px solid var(--pt-line);margin-bottom:10px}}
+@media (max-width:640px){.pt-landing{padding:12px 16px 80px}main.wide{padding:20px 16px 80px}
+.tr{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 8px;padding:10px 12px}
+.tr .name{grid-column:1/-1}.tr .bars,.tr.head .bars{display:none}
+.tr.head{font-size:10px;letter-spacing:0}.tr.head .verdict{font-size:10px}
+.verdict small{display:none}.num{font-size:13px}.tr.head .long{display:none}.tr.head .short{display:inline}.tr .num{text-align:left}
+.stages{grid-template-columns:1fr}.code pre,pre.out{padding:14px 16px}.cta{flex-direction:column;align-items:flex-start}
+.scope-readout .mid{display:none}.hero-stage{padding:34px 10px 10px}
+.facts{grid-template-columns:1fr;gap:0 0}.facts dd{margin-bottom:8px}}
+</style></head><body>
+<header class="nav"><div class="nav-in">
+<a class="brand" href="index.html"><svg class="mark" viewBox="0 0 48 48" role="img" aria-label="robot_collision">
+<rect x="4" y="4" width="40" height="40" rx="7" fill="none" stroke="var(--pt-logo-body)" stroke-width="2.4"/>
+<rect x="10" y="20" width="8.5" height="8.5" rx="1.6" fill="var(--pt-logo-body)"/>
+<rect x="10" y="30.5" width="8.5" height="8.5" rx="1.6" fill="var(--pt-logo-belly)"/>
+<rect x="20.5" y="30.5" width="8.5" height="8.5" rx="1.6" fill="var(--pt-logo-fin)"/>
+<path d="M10.5 10.5 L17.5 17.5 M21 21 L28 28 M31.5 31.5 L38.5 38.5" stroke="var(--pt-logo-body)" stroke-width="1.6" stroke-linecap="round" opacity=".45"/>
+</svg><span>robot_collision</span></a>
+<nav class="nav-links" aria-label="Site"><a href="how-it-works.html">How it works</a><a href="examples.html">Examples</a><a href="docs.html" class=on aria-current=page>Docs</a><a href="evaluation.html">Does it work?</a><span class="soon" title="The repository is not public yet">Source: coming soon</span></nav>
+<button class="theme" type="button" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
+</div></header>
+<div class="doc-wrap"><aside class="side"><details class="side-menu" open><summary>Docs menu</summary><nav aria-label="Docs"><div class="side-group"><p class="side-title">Use it</p><ul><li><a href="docs.html#quickstart">Quickstart</a></li><li><a href="docs.html#api">Python API</a></li><li><a href="docs.html#cli">Command line</a></li><li><a href="docs.html#acm">The ACM type</a></li><li><a href="docs.html#viewer">The viewer</a></li></ul></div><div class="side-group"><p class="side-title">How it works</p><ul><li><a href="how-it-works.html">Step by step</a></li><li><a href="how-it-works.html#world">1 · World in</a></li><li><a href="how-it-works.html#closed-chains">   Closed chains</a></li><li><a href="how-it-works.html#adjacent">2 · Adjacent</a></li><li><a href="how-it-works.html#default">3 · Default</a></li><li><a href="how-it-works.html#sample">4 · Sample</a></li><li><a href="how-it-works.html#swept-boxes">5 · Swept boxes</a></li><li><a href="how-it-works.html#per-sample">6 · Per-sample boxes</a></li><li><a href="how-it-works.html#early-stop">7 · Early stop</a></li><li><a href="how-it-works.html#two-robots">8 · Two robots</a></li><li><a href="how-it-works.html#acm-out">→ ACM out</a></li><li><a href="how-it-works.html#matrix">Reading the matrix</a></li><li><a href="how-it-works.html#stock">Stock parts and prior art</a></li><li><a href="examples.html">Examples</a></li></ul></div><div class="side-group"><p class="side-title">Does it work?</p><ul><li><a href="evaluation.html#bench">Benchmark</a></li><li><a href="evaluation.html#fast-equals-brute">Fast == brute</a></li><li><a href="evaluation.html#moveit">vs MoveIt</a></li><li><a href="evaluation.html#sampling">Sampling</a></li><li><a href="evaluation.html#limits">Limits</a></li></ul></div></nav></details></aside><article class="doc">
+<h1>Docs</h1>
+<p class="lede">Use it: install, the Python API, the command line, the ACM type and the viewer. Every output on this page was produced by
+running the command shown while the page was built.</p>
+
+<h2 id="quickstart">Quickstart</h2>
+<p>Once the repository is public (Source: coming soon):</p>
+<div class="code"><span class="lang">bash</span><pre><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"robot-msgs @ git+https://github.com/zacharyyamaoka/robot_msgs"</span>
+pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"robot-collision[urdf] @ git+https://github.com/zacharyyamaoka/robot_collision"</span>
+</code></pre></div>
+<p class="note">robot_msgs comes from git first: its <code>AllowedCollisionMatrix</code> is in no PyPI release yet. The <code>viz</code> extra
+(the viewer) needs <code>viser-3d-viewer</code>, which is not published yet; from a checkout today:
+<code>uv run --project /home/bam/robot_collision --extra viz python -m robot_collision view ur_cell</code>.</p>
+<p>A robot description in, the ACM out (run from a checkout; the Panda path is relative to it):</p>
+<div class="code"><span class="lang">python</span><pre><code><span class="kn">from</span><span class="w"> </span><span class="nn">robot_collision</span><span class="w"> </span><span class="kn">import</span> <span class="n">analyze</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">robot_collision.urdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">world_from_urdf</span>
+<span class="n">arm</span> <span class="o">=</span> <span class="n">world_from_urdf</span><span class="p">(</span><span class="s2">"src/robot_collision/fixtures/example-robot-data/robots/panda_description/urdf/panda.urdf"</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">analyze</span><span class="p">(</span><span class="n">arm</span><span class="p">)</span>  <span class="c1"># 10,000 samples, seed 0, method="fast"</span>
+<span class="n">acm</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">acm</span><span class="p">()</span>     <span class="c1"># robot_msgs.manipulation.AllowedCollisionMatrix</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">counts</span><span class="p">(),</span> <span class="s2">"|"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">acm</span><span class="o">.</span><span class="n">checked_pairs</span><span class="p">()),</span> <span class="s2">"checked |"</span><span class="p">,</span> <span class="n">acm</span><span class="o">.</span><span class="n">reason</span><span class="p">(</span><span class="s2">"panda_link0"</span><span class="p">,</span> <span class="s2">"panda_link2"</span><span class="p">))</span>
+</code></pre></div>
+<pre class="out"><code>{&#x27;Adjacent&#x27;: 10, &#x27;Default&#x27;: 3, &#x27;Always&#x27;: 0, &#x27;Never&#x27;: 22, &#x27;Checked&#x27;: 20} | 20 checked | Never</code></pre>
+<p>The same from the command line, with the MoveIt SRDF written out:</p>
+<div class="code"><span class="lang">bash</span><pre><code>python<span class="w"> </span>-m<span class="w"> </span>robot_collision<span class="w"> </span>acm<span class="w"> </span>ur5<span class="w"> </span>-o<span class="w"> </span>ur5.srdf
+</code></pre></div><pre class="out"><code>ur5: 8 bodies, 28 pairs, 6 joints, 10000 samples (seed 0), method fast
+  Adjacent       7
+  Default        0
+  Always         0
+  Never          3
+  Checked       18
+  0.109 s analysis (+ 0.250 s loading), 3315 narrowphase calls
+  SRDF -&gt; ur5.srdf</code></pre>
+<pre class="out"><code>$ cat ur5.srdf
+&lt;robot name=&quot;ur5&quot;&gt;
+  &lt;disable_collisions link1=&quot;base_link&quot; link2=&quot;shoulder_link&quot; reason=&quot;Adjacent&quot;/&gt;
+  &lt;disable_collisions link1=&quot;shoulder_link&quot; link2=&quot;upper_arm_link&quot; reason=&quot;Adjacent&quot;/&gt;
+  &lt;disable_collisions link1=&quot;upper_arm_link&quot; link2=&quot;forearm_link&quot; reason=&quot;Adjacent&quot;/&gt;
+  &lt;disable_collisions link1=&quot;forearm_link&quot; link2=&quot;wrist_1_link&quot; reason=&quot;Adjacent&quot;/&gt;
+  &lt;disable_collisions link1=&quot;wrist_1_link&quot; link2=&quot;wrist_2_link&quot; reason=&quot;Adjacent&quot;/&gt;
+  &lt;disable_collisions link1=&quot;wrist_1_link&quot; link2=&quot;wrist_3_link&quot; reason=&quot;Never&quot;/&gt;
+  &lt;disable_collisions link1=&quot;wrist_1_link&quot; link2=&quot;ee_link&quot; reason=&quot;Never&quot;/&gt;
+  &lt;disable_collisions link1=&quot;wrist_2_link&quot; link2=&quot;wrist_3_link&quot; reason=&quot;Adjacent&quot;/&gt;
+  &lt;disable_collisions link1=&quot;wrist_2_link&quot; link2=&quot;ee_link&quot; reason=&quot;Never&quot;/&gt;
+  &lt;disable_collisions link1=&quot;wrist_3_link&quot; link2=&quot;ee_link&quot; reason=&quot;Adjacent&quot;/&gt;
+&lt;/robot&gt;</code></pre>
+
+<h2 id="api">Python API</h2>
+<div class="prose"><pre><code class="language-python">from robot_collision import analyze, combine, static_world
+from robot_collision.urdf import world_from_urdf, world_from_description
+
+arm = world_from_urdf(&quot;ur5e.urdf&quot;)                  # or world_from_description(desc) for a bam RobotDescription
+result = analyze(arm)                               # 10,000 samples, seed 0, method=&quot;fast&quot;
+acm = result.acm()                                  # robot_msgs.manipulation.AllowedCollisionMatrix
+acm.checked_pairs()                                 # what a planner must test
+result.verdict_of(&quot;shoulder_link&quot;, &quot;wrist_3_link&quot;)  # &quot;Checked&quot;
+</code></pre>
+<p><strong>What goes in: a <code>World</code>.</strong> Bodies (robot links and scene objects, each with robot_msgs
+<code>SolidPrimitive</code> / <code>Mesh</code> collision shapes and optional visuals) plus <strong>one pure, batched FK function</strong>
+<code>q (N, dof) -&gt; (N, B, 4, 4)</code>, the joint limits, and which bodies are joined by a joint. The URDF adapter
+builds one from a file or a <code>RobotDescription</code>. Your own FK works the same way:</p>
+<pre><code class="language-python">from robot_collision import World, Body, Shape
+world = World(bodies=bodies, joint_names=names, lower=lo, upper=hi, fk=my_fk, adjacent={(&quot;base&quot;, &quot;link1&quot;)})
+</code></pre>
+<p><strong>Robot + scene, several robots:</strong> worlds compose. A cell of two arms over a conveyor is</p>
+<pre><code class="language-python">left = arm.prefixed(&quot;left_&quot;).placed(T_left)
+right = arm.prefixed(&quot;right_&quot;).placed(T_right)
+scene = static_world([(conveyor, T_conveyor), (bin_a, T_a), (bin_b, T_b)])
+cell = combine(left, right, scene)
+analyze(cell).acm()   # every pair: link-link, arm-arm, arm-scene
+</code></pre></div>
+<p><b>Two robots</b>: <code>analyze(..., cross_robot="runtime")</code>, the default, leaves the moving links of two different robots to
+runtime (Checked, never sampled); <code>cross_robot="sampled"</code> is MoveIt's rule. <a href="how-it-works.html#two-robots">Why</a>.</p>
+<h3>Reference</h3>
+<p class="note">Signatures and first lines read from the code at <code>6b4acd1</code>.</p>
+<div class="ref" id="api-world"><div class="sig"><code>World(bodies, joint_names, lower, upper, fk, adjacent=frozenset(), default_q=None, sampler=None, name=&#x27;world&#x27;, meta=…, blocks=None) → None</code></div><div class=where>robot_collision.World</div><p>Bodies, the joints that move them, and the pure FK that places them.</p></div><div class="ref" id="api-body"><div class="sig"><code>Body(name, group, shapes=(), visuals=()) → None</code></div><div class=where>robot_collision.Body</div><p>A rigid body: a robot link or a scene object.</p></div><div class="ref" id="api-shape"><div class="sig"><code>Shape(geometry, origin=…, rgba=None) → None</code></div><div class=where>robot_collision.Shape</div><p>One piece of geometry, placed in its body&#x27;s frame by <code>origin</code> (4x4). <code>rgba</code> (0-1) is a display colour for visuals; collision shapes ignore it.</p></div><div class="ref" id="api-world-placed"><div class="sig"><code>World.placed(base) → World</code></div><p>The same world with every body moved by the 4x4 <code>base</code> (a robot&#x27;s mount in a cell).</p></div><div class="ref" id="api-world-prefixed"><div class="sig"><code>World.prefixed(prefix, group=None) → World</code></div><p>Bodies and joints renamed <code>prefix + name</code> (two copies of one arm in one cell); every body&#x27;s group becomes <code>group</code> when given.</p></div><div class="ref" id="api-world-sample"><div class="sig"><code>World.sample(n, seed=0) → np.ndarray</code></div><p><code>n</code> configurations <code>(n, dof)</code> from <code>sampler</code> (uniform in the limits by default).</p></div><div class="ref" id="api-world-poses"><div class="sig"><code>World.poses(q) → np.ndarray</code></div><p>Body frames in the world: <code>(dof,) -&gt; (B, 4, 4)</code> or <code>(N, dof) -&gt; (N, B, 4, 4)</code>.</p></div><div class="ref" id="api-combine"><div class="sig"><code>combine(*worlds, name=&#x27;cell&#x27;) → World</code></div><div class=where>robot_collision.combine</div><p>One world from several (robots and scenes): bodies, joints and limits concatenated, FK and samplers run block by block. Body and joint names must already be unique (see <code>prefixed</code>).</p></div><div class="ref" id="api-static_world"><div class="sig"><code>static_world(placed, name=&#x27;scene&#x27;) → World</code></div><div class=where>robot_collision.static_world</div><p>A scene that does not move: each body at its fixed 4x4 world pose; zero joints.</p></div><div class="ref" id="api-analyze"><div class="sig"><code>analyze(world, samples=10_000, seed=0, *, method=&#x27;fast&#x27;, always_fraction=0.95, margin=0.0, q=None, cross_robot=&#x27;runtime&#x27;) → CollisionAnalysis</code></div><div class=where>robot_collision.analyze</div><p>Give every body pair of <code>world</code> its verdict from <code>samples</code> configurations drawn with <code>seed</code> (or the explicit configurations <code>q</code>, <code>(N, dof)</code>). <code>method</code> is <code>&quot;fast&quot;</code> or <code>&quot;brute&quot;</code>; both return the same verdicts (the frozen contract). <code>cross_robot</code>: see the module docstring.</p></div><div class="ref" id="api-collisionanalysis"><div class="sig"><code>CollisionAnalysis(world_name, body_names, groups, pairs, verdict, hits, tested, first_hit, default_hit, samples, default_q, swept_boxes, seed, always_fraction, margin, stats=…, cross_robot=&#x27;runtime&#x27;, independent=None) → None</code></div><div class=where>robot_collision.CollisionAnalysis</div><p>Everything one run found, pair by pair, plus how it was found.</p></div><div class="ref" id="api-collisionanalysis-acm"><div class="sig"><code>CollisionAnalysis.acm(why=None) → AllowedCollisionMatrix</code></div><p>The robot_msgs ACM: every analysed body an entry; every pair but <code>Checked</code> allowed, with its verdict as the SRDF reason.</p></div><div class="ref" id="api-collisionanalysis-counts"><div class="sig"><code>CollisionAnalysis.counts() → dict[str, int]</code></div><p>{verdict: number of pairs} for the five verdicts.</p></div><div class="ref" id="api-collisionanalysis-verdict_of"><div class="sig"><code>CollisionAnalysis.verdict_of(a, b) → str</code></div><p>One pair&#x27;s verdict, by body names, in either order.</p></div><div class="ref" id="api-collisionanalysis-verdict_map"><div class="sig"><code>CollisionAnalysis.verdict_map() → dict[tuple[str, str], str]</code></div><p>{(a, b): verdict} for every pair.</p></div><div class="ref" id="api-collisionanalysis-save"><div class="sig"><code>CollisionAnalysis.save(folder) → Path</code></div><p>Write the analysis to a folder: one .npz + one .json, no pickle.</p></div><div class="ref" id="api-collisionanalysis-load"><div class="sig"><code>CollisionAnalysis.load(folder) → CollisionAnalysis</code></div><p>Read back a folder <code>save</code> wrote.</p></div><div class="ref" id="api-world_from_urdf"><div class="sig"><code>world_from_urdf(source, *, package_dirs=(), name=None, prefix=&#x27;&#x27;, group=None, base=None, visuals=True) → World</code></div><div class=where>robot_collision.urdf.world_from_urdf</div><p>A <code>World</code> from a URDF path or XML text (module docstring for what is read and how).</p></div><div class="ref" id="api-world_from_description"><div class="sig"><code>world_from_description(desc, **kw) → World</code></div><div class=where>robot_collision.urdf.world_from_description</div><p><code>world_from_urdf</code> for anything with <code>to_urdf_string()</code>: a bam <code>RobotDescription</code> or a bam_robot_descriptions <code>SceneDocument</code>.</p></div><div class="ref" id="api-view"><div class="sig"><code>view(world, analysis=None, *, samples=10_000, seed=0, port=0, host=&#x27;127.0.0.1&#x27;, method=None, out_dir=None, emit_state=False, matrix=&#x27;floating&#x27;) → CollisionViewer</code></div><div class=where>robot_collision.viewer.view</div><p>Open the viewer on <code>world</code> (analysed now unless <code>analysis</code> is given); returns at once with the running <code>CollisionViewer</code> (<code>.viewer.url</code>, <code>.state()</code>, <code>.select()</code>, <code>.viewer.stop()</code>). The example worlds stay one dropdown away. <code>matrix</code>: <code>&quot;floating&quot;</code> (its own window) or <code>&quot;docked&quot;</code> (inside the control panel); the in-app Prototype switch changes it.</p></div>
+
+<h2 id="cli">Command line</h2>
+<div class="code"><span class="lang">bash</span><pre><code>python<span class="w"> </span>-m<span class="w"> </span>robot_collision<span class="w"> </span>--help
+</code></pre></div><pre class="out"><code>usage: python -m robot_collision [-h] {acm,bench,examples} ...
+
+Allowed Collision Matrix for any robot, robots, or robot + scene.
+
+positional arguments:
+  {acm,bench,examples}
+    acm                 compute the ACM of a URDF (or an example world by
+                        name)
+    bench               brute vs fast on the example worlds
+    examples            list the example worlds
+
+options:
+  -h, --help            show this help message and exit</code></pre>
+<div class="code"><span class="lang">bash</span><pre><code>python<span class="w"> </span>-m<span class="w"> </span>robot_collision<span class="w"> </span>examples
+</code></pre></div><pre class="out"><code>bam_fb             The BAM FB arm (BamFbArmMesh) closed by its five-bar maths: six motors, the passive L2 and C2 placed.
+bam_fb_open_tree   The BAM FB arm as its plain URDF tree (L2 and C2 free): what MoveIt would sample.
+four_bar           A planar crank-rocker of boxes closed by its analytic loop closure (one actuated joint, the crank): the
+four_bar_open_tree The same four-bar as a plain URDF tree (three free joints, the loop left open): what MoveIt would sample.
+panda              A Franka Panda with its hand (example-robot-data): mesh links, box fingers, a mimic joint.
+planar_arm         One 3-link planar arm alone: self-collision only.
+planar_arm_scene   The arm plus a table it stands on (Default), a post it can hit (Checked) and a far crate.
+two_planar_arms    Two arms whose reach overlaps a shared bin, plus a third far enough away to never meet them:
+ur5                A UR5 alone (example-robot-data): self-collision of a 6-DOF arm with mesh links.
+ur_cell            Two UR5s across a conveyor with two bins, pedestals and a floor: the most pairs.</code></pre>
+<div class="code"><span class="lang">bash</span><pre><code>python<span class="w"> </span>-m<span class="w"> </span>robot_collision<span class="w"> </span>bench<span class="w"> </span>planar_arm_scene<span class="w"> </span>--samples<span class="w"> </span><span class="m">2000</span><span class="w"> </span>--extra-seeds<span class="w"> </span><span class="m">1</span>
+</code></pre></div><pre class="out"><code>world                 B  pairs   brute s   fast s   speedup brute calls fast calls  identical
+planar_arm_scene      7     21      0.16    0.016     10.1x       32018        23  True
+    seed 1 @ 2000: identical=True</code></pre>
+<h3 id="cli-acm"><code>acm</code></h3><div class="code"><span class="lang">bash</span><pre><code>python<span class="w"> </span>-m<span class="w"> </span>robot_collision<span class="w"> </span>acm<span class="w"> </span>--help
+</code></pre></div><pre class="out"><code>usage: python -m robot_collision acm [-h] [-o OUTPUT] [--json JSON]
+                                     [--samples SAMPLES] [--seed SEED]
+                                     [--method {fast,brute}] [--always ALWAYS]
+                                     [--margin MARGIN]
+                                     [--package-dir PACKAGE_DIR]
+                                     source
+
+positional arguments:
+  source                URDF file (xacro expanded) or an example name (see
+                        `examples`)
+
+options:
+  -h, --help            show this help message and exit
+  -o, --output OUTPUT   write MoveIt SRDF &lt;disable_collisions&gt; here
+  --json JSON           write the ACM, every pair&#x27;s verdict and the stats as
+                        JSON here
+  --samples SAMPLES
+  --seed SEED
+  --method {fast,brute}
+  --always ALWAYS       fraction of samples above which a pair is Always
+                        (MoveIt: 0.95)
+  --margin MARGIN       contact distance, m (MoveIt: 0)
+  --package-dir PACKAGE_DIR
+                        root for package:// meshes (repeatable)</code></pre><h3 id="cli-view"><code>view</code></h3><div class="code"><span class="lang">bash</span><pre><code>python<span class="w"> </span>-m<span class="w"> </span>robot_collision<span class="w"> </span>view<span class="w"> </span>--help
+</code></pre></div><pre class="out"><code>usage: python -m robot_collision view [-h] [--urdf URDF] [--samples SAMPLES]
+                                      [--seed SEED] [--method {fast,brute}]
+                                      [--host HOST] [--port PORT] [--out OUT]
+                                      [--matrix {floating,docked}]
+                                      [--emit-state]
+                                      [example]
+
+View an ACM analysis in viser: the matrix, the bodies, the evidence.
+
+positional arguments:
+  example               an example world name (default planar_arm_scene)
+
+options:
+  -h, --help            show this help message and exit
+  --urdf URDF           a URDF file to analyse instead
+  --samples SAMPLES
+  --seed SEED
+  --method {fast,brute}
+                        default: fast when fast.py is present, else brute
+  --host HOST
+  --port PORT
+  --out OUT             where Export writes the SRDF / JSON (default ./acm)
+  --matrix {floating,docked}
+                        where the collision matrix starts: its own floating
+                        window (default) or docked in the control panel; the
+                        in-app Prototype switch changes it live
+  --emit-state          print a STATE &lt;json&gt; line per change (tests)</code></pre><h3 id="cli-bench"><code>bench</code></h3><div class="code"><span class="lang">bash</span><pre><code>python<span class="w"> </span>-m<span class="w"> </span>robot_collision<span class="w"> </span>bench<span class="w"> </span>--help
+</code></pre></div><pre class="out"><code>usage: python -m robot_collision bench [-h] [--samples SAMPLES] [--seed SEED]
+                                       [--extra-seeds [EXTRA_SEEDS ...]]
+                                       [--extra-samples EXTRA_SAMPLES]
+                                       [--json JSON]
+                                       [worlds ...]
+
+positional arguments:
+  worlds                example names (default: all)
+
+options:
+  -h, --help            show this help message and exit
+  --samples SAMPLES
+  --seed SEED
+  --extra-seeds [EXTRA_SEEDS ...]
+  --extra-samples EXTRA_SAMPLES
+  --json JSON           write the report here</code></pre><h3 id="cli-examples"><code>examples</code></h3><div class="code"><span class="lang">bash</span><pre><code>python<span class="w"> </span>-m<span class="w"> </span>robot_collision<span class="w"> </span>examples<span class="w"> </span>--help
+</code></pre></div><pre class="out"><code>usage: python -m robot_collision examples [-h]
+
+options:
+  -h, --help  show this help message and exit</code></pre>
+
+<h2 id="acm">The ACM type</h2>
+<p>The output is a robot_msgs type, so any package that speaks robot_msgs can read it without importing robot_collision.</p>
+<p><code>robot_msgs.manipulation.AllowedCollisionMatrix(entry_names, entry_values, reasons, default_entry_names, default_entry_values, why)</code></p><div class="prose"><p>Pairwise allowed-contact matrix over named bodies (robot links and scene objects).</p>
+<ul>
+<li><code>entry_names</code>: every body the matrix speaks for, each once.</li>
+<li>
+<p><code>entry_values</code> <code>(n, n)</code> bool, symmetric: <code>True</code> = contact allowed, the pair is skipped.
+  The diagonal is <code>True</code> (a body never collides with itself).</p>
+</li>
+<li>
+<p><code>reasons</code>: <code>(a, b, reason)</code> for allowed pairs, <code>a</code> before <code>b</code> in <code>entry_names</code> order;
+  a reason must be one of <code>REASONS</code>. An allowed pair without a reason is fine (<code>User</code> is
+  assumed by <code>reason</code>).</p>
+</li>
+<li>
+<p><code>default_entry_names</code> / <code>default_entry_values</code>: MoveIt's fallback for a body that is not an
+  entry — contact with it is allowed when its default value is <code>True</code>.</p>
+</li>
+<li>
+<p><code>why</code>: how this matrix was made (generator, sample count, seed), kept beside it.</p>
+</li>
+</ul>
+<p><code>digest()</code> names WHICH pairs are checked (names and cells, not reasons or <code>why</code>): a planner
+config built against this matrix carries the digest, and a different digest means it changed.</p></div><h3>Methods</h3><ul class="refs"><li><code>allowed_pairs() → tuple[tuple[str, str], ...]</code> — Every entry pair a checker skips, <code>a</code> before <code>b</code> in entry order.</li><li><code>checked_pairs() → tuple[tuple[str, str], ...]</code> — Every entry pair a checker must test, <code>a</code> before <code>b</code> in entry order.</li><li><code>counts() → dict[str, int]</code> — How many entry pairs each reason covers, plus <code>&quot;Checked&quot;</code> and <code>&quot;User&quot;</code> (allowed with no recorded reason folded in): the five MoveIt buckets and the pairs left to check.</li><li><code>digest() → str</code> — Short hash of the names and cells (what a checker does), not of reasons or <code>why</code>.</li><li><code>from_dict(data) → M</code></li><li><code>from_pairs(entry_names, allowed=(), *, why=&#x27;&#x27;) → AllowedCollisionMatrix</code> — A matrix over <code>entry_names</code> where only the <code>allowed</code> pairs are skipped. Each pair is <code>(a, b)</code> or <code>(a, b, reason)</code>; the first reason given for a pair wins.</li><li><code>is_allowed(a, b) → bool</code> — True when contact between <code>a</code> and <code>b</code> may be ignored (MoveIt <code>getAllowedCollision</code>, falling back to the default entries). A body the matrix does not know is checked.</li><li><code>plot(**options) → Any</code> — This message as a matplotlib figure, for reports and notebooks (<code>robot-msgs[viz]</code>).</li><li><code>reason(a, b) → str | None</code> — Why the pair is allowed (<code>&quot;User&quot;</code> when no reason was recorded), None when checked.</li><li><code>replace(**changes) → M</code> — A copy with some fields changed. Validation runs again.</li><li><code>show(name=None, *, viewer=&#x27;rerun&#x27;) → Any</code> — Open this message in a viewer: <code>&quot;rerun&quot;</code> (default, 2-D + 3-D), <code>&quot;viser&quot;</code> (3-D) or <code>&quot;matplotlib&quot;</code>; <code>robot_msgs.viewers</code> lists them and how to add one.</li><li><code>to_dict() → dict[str, Any]</code> — JSON-safe dict with a <code>&quot;_type&quot;</code> key; arrays keep their dtype and shape.</li><li><code>with_allowed(a, b, reason=&#x27;User&#x27;) → AllowedCollisionMatrix</code> — A copy where the pair is skipped, with <code>reason</code> (bodies new to the matrix are added).</li><li><code>with_checked(a, b) → AllowedCollisionMatrix</code> — A copy where the pair must be checked (bodies new to the matrix are added).</li><li><code>with_entries(names) → AllowedCollisionMatrix</code> — A copy that also speaks for <code>names</code>; a new body is checked against everything.</li></ul><h3>SRDF</h3><ul class="refs"><li><code>allowed_collision_matrix_to_srdf(acm, robot_name=&#x27;robot&#x27;) → str</code> — The SRDF MoveIt reads: one <code>&lt;disable_collisions&gt;</code> per allowed pair, in entry order, with its reason. Default entries have no SRDF form and are left out.</li><li><code>allowed_collision_matrix_from_srdf(srdf, entry_names=None, *, why=&#x27;&#x27;) → AllowedCollisionMatrix</code> — Read every <code>&lt;disable_collisions&gt;</code> of an SRDF. <code>entry_names</code> sets the bodies (and their order); without it they are the links the SRDF mentions, in first-seen order. A reason outside <code>REASONS</code> (an older SRDF&#x27;s <code>&quot;Not Disabled&quot;</code> aside) is read as <code>User</code>, as MoveIt does.</li></ul>
+
+<h2 id="viewer">The viewer</h2>
+<div class="prose"><pre><code>  python -m robot_collision view planar_arm_scene
+  python -m robot_collision view ur_cell --matrix docked          # the matrix inside the control panel
+  python -m robot_collision view --urdf robot.urdf --samples 10000 --port 8080 --out ./acm
+</code></pre>
+<p>Zach, 2026-11-23: <em>"There should also 100% be like a collision matrix view ... when you highlight
+the rows etc if the bodies in viser show up as well ... control over the visual and/or collision
+mesh."</em> Goal: a clear, informative view of the analysis and the final ACM that gives confidence it
+is right. So every verdict carries its evidence one click away:</p>
+<ul>
+<li>
+<p><strong>Matrix</strong> (<code>matrix_html</code>): a click on a cell selects the pair, on a row label / column number
+  the body. Clicks write the visible <code>Selection</code> text widget through viser-3d-viewer's
+  <code>window.__v3d.setWidget</code> bridge; typing <code>pair:a|b</code> / <code>a × b</code> / a body name there does the
+  same (human/AI parity), and so does clicking a body in 3D.</p>
+</li>
+<li>
+<p><strong>Where the matrix lives</strong> (Zach, 2026-11-23: "prototype making the ACM floating widget in
+  viser"): <code>floating</code> (default) puts it in its own viser window (<code>gui.add_panel</code>, tabs Matrix /
+  Evidence / Legend) that the user drags, resizes, minimises or docks; <code>docked</code> keeps it inside
+  the control panel. A temporary bottom-right "Prototype" window switches the two live and the
+  browser remembers the pick (viser's client localStorage); <code>--matrix</code> sets the default. The
+  Selection box sits in the same tab as the matrix in both layouts, so the click bridge (which
+  looks the label up in the whole page) always finds exactly one, mounted with the matrix.</p>
+</li>
+<li>
+<p><strong>Pair selected</strong>: both bodies in two strong colours, everything else ghosted, the world posed at
+  the pair's witness — the first touching sample (Checked / Always), the default pose (Default /
+  Adjacent), or for a Never pair the sample where it came CLOSEST, with that distance in mm (exact:
+  coal distance, branch-and-bound on the swept-box gap). A Never pair closer than
+  <code>NEAR_MISS_M</code> is flagged amber. A pair left to runtime (two robots' moving links, never
+  sampled) shows the default pose, plus its closest approach over the samples for scale.</p>
+</li>
+<li>
+<p><strong>Body selected</strong>: it in a strong colour, every other body coloured by its verdict with it ("who
+  can this link hit?"; Never partners ghosted).</p>
+</li>
+<li>
+<p>Geometry Visual / Collision / Both, swept-box wireframes, a sample scrubber (which checked pairs
+  touch at sample k), ACM export (SRDF + JSON, written to <code>--out</code> and offered as a download), a
+  world picker that swaps the scene without a restart.</p>
+</li>
+</ul>
+<p>Functional core first (numpy + coal, no viser), then the imperative shell that draws it.</p></div>
+<p class="note">From <code>robot_collision/viewer.py</code>'s docstring at <code>6b4acd1</code>.</p>
+<p>From a checkout today: <code>uv run --project /home/bam/robot_collision --extra viz python -m robot_collision view ur_cell</code>. It prints a URL; open it in a browser.</p>
+<div class="grid2">
+<figure class="shot"><a href="media/05-panda-finger.jpg"><img src="media/05-panda-finger.jpg" alt="Panda, Geometry → Both, a finger pair at its first touching sample." loading="lazy"></a><figcaption>Panda, <b>Geometry → Both</b>, a finger pair at its first touching sample.</figcaption></figure>
+<figure class="shot"><a href="media/06-panda-never.jpg"><img src="media/06-panda-never.jpg" alt="A Never pair posed at its closest approach, with the distance in mm." loading="lazy"></a><figcaption>A Never pair posed at its closest approach, with the distance in mm.</figcaption></figure>
+<figure class="shot"><a href="media/07-planar-scene.jpg"><img src="media/07-planar-scene.jpg" alt="The planar arm scene: an arm, its table, a post it can hit and a far crate." loading="lazy"></a><figcaption>The planar arm scene: an arm, its table, a post it can hit and a far crate.</figcaption></figure>
+<figure class="shot narrow"><a href="media/08-narrow-900.jpg"><img src="media/08-narrow-900.jpg" alt="The viewer at 900 px wide: the matrix scales with the panel, labels keep a middle ellipsis. Recorded 2026-11-23 13:33; since then the two-robot rule changed (b7bb3aa): the forearm pair it shows is now left to runtime, not sampled; and the viewer itself changed (6ba2829). The counts on this page are today&#x27;s: 129 of 231 pairs checked in the cell." loading="lazy"></a><figcaption>The viewer at 900 px wide: the matrix scales with the panel, labels keep a middle ellipsis. Recorded 2026-11-23 13:33; since then the two-robot rule changed (<code>b7bb3aa</code>): the forearm pair it shows is now left to runtime, not sampled; and the viewer itself changed (<code>6ba2829</code>). The counts on this page are today's: 129 of 231 pairs checked in the cell.</figcaption></figure>
+</div>
+<p class="note">The hero recording as a GIF: <a href="media/hero.gif">hero.gif</a>. The stills: Recorded 2026-11-23 13:33; since then the two-robot rule changed (<code>b7bb3aa</code>): the forearm pair it shows is now left to runtime, not sampled; and the viewer itself changed (<code>6ba2829</code>). The counts on this page are today's: 129 of 231 pairs checked in the cell.</p>
+</article></div>
+<footer><span>robot_collision · MIT · Source: coming soon</span><span>Every number on this page is computed by <code>site/build_site.py</code> from the code at <code>6b4acd1</code>. Built 2026-11-23 15:55.</span></footer>
+<script>
+document.querySelector('.theme').addEventListener('click',function(){var r=document.documentElement,dark=r.classList.contains('is-dark');r.dataset.theme=dark?'light':'dark';try{localStorage.setItem('rc-theme',r.dataset.theme)}catch(e){}sync()});
+function sync(){var r=document.documentElement,t=r.dataset.theme;r.classList.toggle('is-dark',t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches)}sync();
+var m=document.querySelector('.side-menu');if(m&&matchMedia('(max-width:960px)').matches)m.open=false;
+</script>
+</body></html>
