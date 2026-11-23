@@ -39,7 +39,13 @@ def test_no_filter_ever_drops_a_hit(name):
 def test_early_stop_keeps_the_true_first_hit_and_brutes_swept_boxes(name):
     ref, got = both(EXAMPLES[name]())
     assert got.verdict == ref.verdict
-    assert np.array_equal(got.first_hit, ref.first_hit)  # samples are visited in index order
+    # samples are visited in index order, so a first hit fast found is brute's first hit. Since the
+    # cross-robot rule (2026-11-23), a two-robot pair whose swept boxes meet is Checked at 0 hits, so
+    # fast settles it without looking for a witness (first_hit -1); every other pair matches exactly.
+    found = got.first_hit >= 0
+    assert np.array_equal(got.first_hit[found], ref.first_hit[found])
+    unproven = got.independent & np.array([v == "Checked" for v in got.verdict])
+    assert np.array_equal(got.first_hit[~unproven], ref.first_hit[~unproven])
     assert np.all(got.hits <= ref.hits) and np.all(got.tested <= ref.tested)
     assert np.array_equal(got.swept_boxes, ref.swept_boxes)  # bit for bit, not just close
     for key in ("method", "seconds", "narrowphase_calls", "pairs_pruned_by_swept_boxes", "samples_pruned_by_boxes",

@@ -93,6 +93,9 @@ class World:
       A pair touching here is ``Default``.
     - `sampler`: see `Sampler`; None samples uniformly in the limits.
     - `meta`: free notes from the adapter (source file, mesh notes).
+    - `blocks`: per body, which independently moving part it belongs to (``-1``: never moves). Two
+      bodies in different moving blocks (two robots) can be anywhere in their own reach at the same
+      time; `combine` fills this. None: one block (0), or all ``-1`` when there are no joints.
     """
 
     bodies: tuple[Body, ...]
@@ -105,6 +108,7 @@ class World:
     sampler: Sampler | None = None
     name: str = "world"
     meta: dict = field(default_factory=dict)
+    blocks: tuple[int, ...] | None = None
 
     def __post_init__(self) -> None:
         bodies = tuple(self.bodies)
@@ -133,6 +137,11 @@ class World:
         object.__setattr__(self, "bodies", bodies)
         object.__setattr__(self, "joint_names", joints)
         object.__setattr__(self, "adjacent", adjacent)
+        blocks = ((0 if joints else -1,) * len(bodies) if self.blocks is None
+                  else tuple(int(b) for b in self.blocks))
+        if len(blocks) != len(bodies):
+            raise ValueError(f"World {self.name!r}: {len(blocks)} blocks for {len(bodies)} bodies")
+        object.__setattr__(self, "blocks", blocks)
 
     # ── reading ───────────────────────────────────────────────────────────────────────────────
 
@@ -187,6 +196,12 @@ class World:
 
     def is_adjacent(self, a: str, b: str) -> bool:
         return _canonical(a, b) in self.adjacent
+
+    def independent(self, i: int, j: int) -> bool:
+        """True when bodies `i` and `j` move, and move independently (two robots): any pose of one
+        can meet any pose of the other, so sampled pairs of poses prove little about them."""
+        a, b = self.blocks[i], self.blocks[j]
+        return a >= 0 and b >= 0 and a != b
 
     # ── modified copies ───────────────────────────────────────────────────────────────────────
 
@@ -253,6 +268,10 @@ def combine(*worlds: World, name: str = "cell") -> World:
         return np.concatenate([w.sample(n, rng) for w in worlds], axis=1)
 
     custom = any(w.sampler is not None for w in worlds)
+    blocks: list[int] = []
+    for w in worlds:  # each part's moving blocks get fresh ids; static bodies stay -1
+        fresh = {b: max(blocks + [-1]) + 1 + rank for rank, b in enumerate(sorted({x for x in w.blocks if x >= 0}))}
+        blocks.extend(fresh.get(b, -1) for b in w.blocks)
     return World(
         bodies=tuple(b for w in worlds for b in w.bodies),
         joint_names=tuple(j for w in worlds for j in w.joint_names),
@@ -264,4 +283,5 @@ def combine(*worlds: World, name: str = "cell") -> World:
         sampler=sampler if custom else None,
         name=name,
         meta={"parts": [w.name for w in worlds]},
+        blocks=tuple(blocks),
     )

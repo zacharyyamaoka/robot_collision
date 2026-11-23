@@ -11,6 +11,14 @@ The verdicts are MoveIt setup assistant's (prior art; its source read 2026-11-23
 - ``Never``   — touching in none of the samples;
 - ``Checked`` — everything else (MoveIt's "Not Disabled"): the only pairs a planner must test.
 
+**Two robots (our one departure from MoveIt, `cross_robot="checked"`, the default).** Bodies of two
+independently moving blocks (`World.blocks`) can be anywhere in their own reach at the same time:
+they collide exactly when their swept volumes meet, and N paired samples test only N of the N x N
+pose combinations. Measured on ``ur_cell`` (2026-11-23): six left-arm x right-arm pairs with no hit
+in 10,000 paired samples hit at 20,000. So such a pair is ``Never`` only when its swept boxes are
+apart (no sample brings them within the box slack); otherwise it stays ``Checked`` even with no hit.
+``cross_robot="sampled"`` is MoveIt's rule (any pair with no hit is Never).
+
 One sample set serves both Always and Never (MoveIt runs a separate 200-sample loop for Always), so
 both verdicts rest on the same evidence. Samples come from `World.sample(samples, seed)`, so two
 methods given the same world, count and seed see the SAME configurations.
@@ -41,10 +49,15 @@ VERDICTS = ("Adjacent", "Default", "Always", "Never", "Checked")
 SCHEMA = "robot_collision/analysis/1"
 DEFAULT_SAMPLES = 10_000  # MoveIt setup assistant's default sampling density
 DEFAULT_ALWAYS_FRACTION = 0.95  # MoveIt's default "min. collisions for always-colliding pairs"
+SWEPT_SLACK = 1e-4  # m added to `margin` before two boxes count as apart (never call apart what coal calls touching)
+CROSS_ROBOT = ("checked", "sampled")
 
 
-def classify(adjacent: bool, default_hit: bool, hits: int, n: int, always_fraction: float) -> str:
-    """The verdict for one pair from its evidence; both methods must call this, nothing else."""
+def classify(adjacent: bool, default_hit: bool, hits: int, n: int, always_fraction: float,
+             never_ok: bool = True) -> str:
+    """The verdict for one pair from its evidence; both methods must call this, nothing else.
+    `never_ok` False (two robots whose swept boxes meet, see the module docstring) turns a pair with
+    no hit into ``Checked``: missing a hit is not evidence of never."""
     if adjacent:
         return "Adjacent"
     if default_hit:
@@ -52,7 +65,7 @@ def classify(adjacent: bool, default_hit: bool, hits: int, n: int, always_fracti
     if n and (hits == n or hits > always_fraction * n):
         return "Always"
     if hits == 0:
-        return "Never"
+        return "Never" if never_ok else "Checked"
     return "Checked"
 
 
@@ -91,6 +104,8 @@ class CollisionAnalysis:
     always_fraction: float
     margin: float
     stats: dict = field(default_factory=dict)
+    cross_robot: str = "checked"
+    independent: np.ndarray | None = None  # (P,) bool: the pair's bodies move independently (two robots)
 
     @property
     def n_samples(self) -> int:
@@ -119,7 +134,8 @@ class CollisionAnalysis:
         names = tuple(self.body_names[i] for i in sorted({int(x) for x in self.pairs.ravel()}))
         allowed = [(a, b, v) for (a, b), v in self.verdict_map().items() if v != "Checked"]
         why = why or (f"robot_collision {self.stats.get('method', '?')}: {self.n_samples} samples, "
-                      f"seed {self.seed}, always > {self.always_fraction:g}, margin {self.margin:g} m")
+                      f"seed {self.seed}, always > {self.always_fraction:g}, margin {self.margin:g} m, "
+                      f"cross_robot {self.cross_robot}")
         return AllowedCollisionMatrix.from_pairs(names, allowed, why=why)
 
     # ── persistence (pickle-free: one npz + one json) ─────────────────────────────────────────
@@ -129,10 +145,13 @@ class CollisionAnalysis:
         folder.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(folder / "analysis.npz", pairs=self.pairs, hits=self.hits, tested=self.tested,
                             first_hit=self.first_hit, default_hit=self.default_hit, samples=self.samples,
-                            default_q=self.default_q, swept_boxes=self.swept_boxes)
+                            default_q=self.default_q, swept_boxes=self.swept_boxes,
+                            independent=np.zeros(len(self.pairs), bool) if self.independent is None
+                            else self.independent)
         meta = {"schema": SCHEMA, "world_name": self.world_name, "body_names": list(self.body_names),
                 "groups": list(self.groups), "verdict": list(self.verdict), "seed": self.seed,
-                "always_fraction": self.always_fraction, "margin": self.margin, "stats": self.stats}
+                "always_fraction": self.always_fraction, "margin": self.margin, "stats": self.stats,
+                "cross_robot": self.cross_robot}
         (folder / "analysis.json").write_text(json.dumps(meta, indent=1, default=_json_default))
         return folder
 
@@ -147,7 +166,7 @@ class CollisionAnalysis:
         return cls(world_name=meta["world_name"], body_names=tuple(meta["body_names"]),
                    groups=tuple(meta["groups"]), verdict=tuple(meta["verdict"]), seed=meta["seed"],
                    always_fraction=meta["always_fraction"], margin=meta["margin"], stats=meta["stats"],
-                   **arrays)
+                   cross_robot=meta.get("cross_robot", "sampled"), **arrays)
 
 
 def _json_default(value):
@@ -163,19 +182,23 @@ def _json_default(value):
 
 def analyze(world: World, samples: int = DEFAULT_SAMPLES, seed: int = 0, *, method: str = "fast",
             always_fraction: float = DEFAULT_ALWAYS_FRACTION, margin: float = 0.0,
-            q: Sequence | np.ndarray | None = None) -> CollisionAnalysis:
+            q: Sequence | np.ndarray | None = None, cross_robot: str = "checked") -> CollisionAnalysis:
     """Give every body pair of `world` its verdict from `samples` configurations drawn with `seed`
     (or the explicit configurations `q`, ``(N, dof)``). `method` is ``"fast"`` or ``"brute"``;
-    both return the same verdicts (the frozen contract)."""
+    both return the same verdicts (the frozen contract). `cross_robot`: see the module docstring."""
+    if cross_robot not in CROSS_ROBOT:
+        raise ValueError(f"cross_robot must be one of {CROSS_ROBOT}, got {cross_robot!r}")
     if not 0.0 < always_fraction <= 1.0:
         raise ValueError(f"always_fraction must be in (0, 1], got {always_fraction}")
     configs = world.sample(samples, seed) if q is None else np.asarray(q, float).reshape(-1, world.dof)
     if method == "brute":
-        return brute(world, configs, seed=seed, always_fraction=always_fraction, margin=margin)
+        return brute(world, configs, seed=seed, always_fraction=always_fraction, margin=margin,
+                     cross_robot=cross_robot)
     if method == "fast":
         from .fast import fast  # the speed-up lives apart from the reference it must equal
 
-        return fast(world, configs, seed=seed, always_fraction=always_fraction, margin=margin)
+        return fast(world, configs, seed=seed, always_fraction=always_fraction, margin=margin,
+                    cross_robot=cross_robot)
     raise ValueError(f"method must be 'fast' or 'brute', got {method!r}")
 
 
@@ -186,13 +209,36 @@ def default_hits(world: World, narrow: Narrowphase, pairs: np.ndarray, adjacent:
                      for (i, j), adj in zip(pairs.tolist(), adjacent, strict=True)], dtype=bool)
 
 
+def independence(world: World, pairs: np.ndarray) -> np.ndarray:
+    """``(P,)`` bool: the pair's two bodies move independently (`World.independent`)."""
+    return np.array([world.independent(i, j) for i, j in pairs.tolist()], dtype=bool)
+
+
+def swept_apart(swept: np.ndarray, i: int, j: int, margin: float) -> bool:
+    """Bodies `i` and `j`'s swept boxes are apart by more than `margin` + `SWEPT_SLACK` on some axis."""
+    gap = np.max(np.maximum(swept[i, 0] - swept[j, 1], swept[j, 0] - swept[i, 1]))
+    return bool(gap > max(float(margin), 0.0) + SWEPT_SLACK)
+
+
+def never_allowed(world: World, pairs: np.ndarray, swept: np.ndarray, margin: float,
+                  cross_robot: str) -> np.ndarray:
+    """``(P,)`` bool: may a pair with no hit be called Never? Always under "sampled" (MoveIt); under
+    "checked", not for two independently moving bodies whose swept boxes meet."""
+    if cross_robot == "sampled":
+        return np.ones(len(pairs), bool)
+    independent = independence(world, pairs)
+    return np.array([not independent[k] or swept_apart(swept, i, j, margin)
+                     for k, (i, j) in enumerate(pairs.tolist())], dtype=bool)
+
+
 def adjacency(world: World, pairs: np.ndarray) -> np.ndarray:
     names = world.body_names
     return np.array([world.is_adjacent(names[i], names[j]) for i, j in pairs.tolist()], dtype=bool)
 
 
 def brute(world: World, configs: np.ndarray, *, seed: int = 0,
-          always_fraction: float = DEFAULT_ALWAYS_FRACTION, margin: float = 0.0) -> CollisionAnalysis:
+          always_fraction: float = DEFAULT_ALWAYS_FRACTION, margin: float = 0.0,
+          cross_robot: str = "checked") -> CollisionAnalysis:
     """The coarse reference: narrowphase every pair that is neither Adjacent nor Default at every
     sample, no shortcuts (MoveIt's and mplib's loop). Slow on purpose; it is the ruler."""
     t0 = time.perf_counter()
@@ -214,15 +260,19 @@ def brute(world: World, configs: np.ndarray, *, seed: int = 0,
                 if first_hit[k] < 0:
                     first_hit[k] = s
         tested[k] = n
-    verdict = tuple(classify(bool(adjacent[k]), bool(default_hit[k]), int(hits[k]), n, always_fraction)
-                    for k in range(len(pairs)))
     boxes = world_boxes(world, poses)
     swept = np.stack([boxes[:, :, 0].min(axis=0), boxes[:, :, 1].max(axis=0)], axis=1) if n else \
         np.zeros((len(world.bodies), 2, 3))
+    never_ok = never_allowed(world, pairs, swept, margin, cross_robot)
+    verdict = tuple(classify(bool(adjacent[k]), bool(default_hit[k]), int(hits[k]), n, always_fraction,
+                             bool(never_ok[k])) for k in range(len(pairs)))
     return CollisionAnalysis(
         world_name=world.name, body_names=world.body_names, groups=world.groups, pairs=pairs,
         verdict=verdict, hits=hits, tested=tested, first_hit=first_hit, default_hit=default_hit,
         samples=configs, default_q=np.asarray(world.default_q), swept_boxes=swept, seed=seed,
-        always_fraction=always_fraction, margin=margin,
+        always_fraction=always_fraction, margin=margin, cross_robot=cross_robot,
+        independent=independence(world, pairs),
         stats={"method": "brute", "seconds": time.perf_counter() - t0,
-               "narrowphase_calls": narrow.calls, "pairs": len(pairs), "samples": n})
+               "narrowphase_calls": narrow.calls, "pairs": len(pairs), "samples": n,
+               # sampled pairs whose "no hit" would not have been enough (two robots, swept boxes meet)
+               "pairs_cross_robot_unproven": int((~never_ok & ~adjacent & ~default_hit).sum())})
