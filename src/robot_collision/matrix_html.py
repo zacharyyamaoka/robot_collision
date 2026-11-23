@@ -10,7 +10,14 @@ The same function serves the viser panel (``interactive=True``: one delegated ``
 wrapper writes ``pair:a|b`` / ``body:a`` into the viser text widget labelled ``Selection`` through
 viser-3d-viewer's ``window.__v3d.setWidget``) and a static page (``interactive=False``: no
 handlers). viser 1.1.1 renders `gui.add_html` with React's ``dangerouslySetInnerHTML``, so inline
-event attributes run while ``<script>`` would not; nothing here needs a script.
+event attributes run while ``<script>`` would not; nothing here needs a script. ``setWidget`` looks
+the label up in the whole document, not in the matrix's own panel, so the matrix may live in the
+docked control panel or in a floating `add_panel()` window; exactly one mounted widget may carry
+the label (the viewer keeps the Selection box in the same tab as the matrix, so both mount together).
+
+Two robots (`analysis.CollisionAnalysis.independent`, ``cross_robot="runtime"``): a pair of moving
+links from two different robots is Checked without being sampled — left to runtime. Its cell is
+hatched, and its text says so instead of quoting sample counts it never had (`runtime_pair`).
 
 Pure: numpy + stdlib, nothing from viser.
 """
@@ -62,6 +69,10 @@ VERDICT_MEANING = {
     "Default": "touching at the default pose",
     "Always": "touching in (almost) every sample",
 }
+RUNTIME_LABEL = "Checked at runtime (two robots' moving links)"
+RUNTIME_MEANING = ("Two robots' moving links: the planner checks them at runtime, after both arms are "
+                   "planned. Never sampled, never disabled.")
+RUNTIME_HATCH = "repeating-linear-gradient(135deg,#3d7fd9 0 2px,rgba(61,127,217,.32) 2px 4px)"
 
 
 # ── selection text (the contract between the matrix, the text box and Python) ────────────────
@@ -141,20 +152,37 @@ def swept_overlap(analysis: CollisionAnalysis, i: int, j: int) -> bool:
     return bool(np.all(lo_i <= hi_j) and np.all(lo_j <= hi_i))
 
 
-def kept_checked(analysis: CollisionAnalysis, k: int) -> bool:
-    """Pair ``k`` is Checked with no touch recorded: two independently moving robots whose swept
-    boxes meet (``cross_robot="checked"``), so missing a hit in paired samples proves nothing. "No
-    touch recorded", not "no touch": a method that stops once the verdict is settled (fast) can leave
-    samples unresolved, and one of them may touch (ur_cell, 2026-11-23: 0 of 9,980 resolved, brute
-    found 1 in 10,000). Reads the analysis' optional ``independent`` / ``cross_robot`` fields."""
+def runtime_pair(analysis: CollisionAnalysis, k: int) -> bool:
+    """Pair ``k`` is left to runtime: moving links of two different robots (``independent[k]``) under
+    ``cross_robot="runtime"`` (the default; Zach, 2026-11-23: "we would do that during runtime after
+    planning both arms"). Checked, never sampled, never disabled. Under ``"sampled"`` (MoveIt's rule)
+    the same pair is sampled like any other and is not a runtime pair."""
     independent = getattr(analysis, "independent", None)
-    return (analysis.verdict[k] == "Checked" and int(analysis.hits[k]) == 0 and independent is not None
-            and bool(np.asarray(independent)[k]) and getattr(analysis, "cross_robot", "sampled") == "checked")
+    return (independent is not None and bool(np.asarray(independent)[k]) and analysis.verdict[k] == "Checked"
+            and getattr(analysis, "cross_robot", "sampled") != "sampled")
+
+
+def runtime_pairs(analysis: CollisionAnalysis) -> list[int]:
+    """Every pair left to runtime (`runtime_pair`)."""
+    return [k for k in range(len(analysis.verdict)) if runtime_pair(analysis, k)]
 
 
 def no_touch_pairs(analysis: CollisionAnalysis) -> list[int]:
-    """Pairs whose closest approach is the evidence: Never, and Checked kept without a touch."""
-    return [k for k, v in enumerate(analysis.verdict) if v == "Never" or kept_checked(analysis, k)]
+    """Pairs whose closest approach over the samples is the evidence: the Never pairs. (A runtime
+    pair is never sampled, so the samples are no evidence for it.)"""
+    return [k for k, v in enumerate(analysis.verdict) if v == "Never"]
+
+
+def runtime_line(analysis: CollisionAnalysis) -> str:
+    """"N pairs between the two arms' moving links are left to runtime" ("" when none)."""
+    ks = runtime_pairs(analysis)
+    if not ks:
+        return ""
+    count = int((analysis.stats or {}).get("pairs_left_to_runtime", len(ks)) or len(ks))
+    groups = {analysis.groups[int(i)] for k in ks for i in analysis.pairs[k]}
+    between = "the two arms'" if len(groups) == 2 else "different robots'"
+    return (f"{count:,} pair{'s' if count != 1 else ''} between {between} moving links "
+            f"{'are' if count != 1 else 'is'} left to runtime")
 
 
 def middle_ellipsis(text: str, limit: int = LABEL_CHARS) -> str:
@@ -188,18 +216,10 @@ def pair_evidence(analysis: CollisionAnalysis, k: int, closest_m: float | None =
         if closest_m is not None:
             text += f"; closest approach {closest_m * 1000:.1f} mm"
         return text
-    if kept_checked(analysis, k):
-        # WHY say the rule, not just the count: "0 hits" next to "Checked" reads like a bug. Two
-        # independently moving robots meet whenever their reaches do; paired samples prove nothing.
-        unresolved = analysis.n_samples - tested
-        sampled = f"0 of {tested:,} samples hit" if tested else "not sampled"
-        if tested and unresolved:
-            sampled += f", {unresolved:,} left unresolved"
-        text = f"two robots whose reaches overlap; never disabled on sampling alone ({sampled})"
-        if closest_m is not None:
-            text += ("; touching in an unresolved sample" if closest_m <= 0
-                     else f"; closest approach {closest_m * 1000:.1f} mm")
-        return text
+    if runtime_pair(analysis, k):
+        # WHY the rule, never a count: the pair was not sampled, so "0 of 10,000" would claim tests
+        # that never ran. The planner checks it once both arms are planned.
+        return "two robots' moving links: left to runtime, checked after both arms are planned; never sampled"
     if tested < analysis.n_samples:
         # WHY no percentage: a method that stops a pair once its verdict is settled (fast) leaves
         # lower-bound counts; "1 of 9,729 (0.0 %)" would read as a rare contact when it is not.
@@ -224,7 +244,8 @@ def _fmt_seconds(seconds: float) -> str:
 def summary_html(analysis: CollisionAnalysis, closest: Mapping[tuple[str, str], float] | None = None,
                  *, near_miss: float = NEAR_MISS_M) -> str:
     """The calm one-line answer, then how it was found: "ACM: 5 of 21 pairs checked, 16 allowed",
-    method, samples, seed, time, narrowphase calls; the closest Never pair when known."""
+    with two robots "36 pairs between the two arms' moving links are left to runtime", then method,
+    samples, seed, time, narrowphase calls; the closest Never pair when known."""
     counts = analysis.counts()
     total = len(analysis.verdict)
     checked = counts.get("Checked", 0)
@@ -257,25 +278,10 @@ def summary_html(analysis: CollisionAnalysis, closest: Mapping[tuple[str, str], 
             f'{" — under " + format(near_miss * 1000, ".0f") + " mm" if flag else ""}</div>')
     elif never_pairs:
         parts.append('<div class="rcs-near">Closest Never pair: measuring…</div>')
-    kept = [k for k in range(total) if kept_checked(analysis, k)]
-    unproven = stats.get("pairs_cross_robot_unproven")
-    if kept or unproven:
-        names = analysis.body_names
-        kept_pairs = {(names[int(analysis.pairs[k][0])], names[int(analysis.pairs[k][1])]) for k in kept}
-        known = {p: d for p, d in (closest or {}).items() if p in kept_pairs}
-        count = int(unproven) if unproven is not None else len(kept)
-        line = (f"{count} two-robot pair{'s' if count != 1 else ''} whose reaches overlap: never disabled on "
-                f"sampling alone; {len(kept)} of them with no touch recorded")
-        if known:
-            touching = sum(d <= 0 for d in known.values())
-            if touching:
-                line += f"; {touching} touch in samples the method left unresolved"
-            apart = {p: d for p, d in known.items() if d > 0}
-            if apart:
-                (a, b), dist = min(apart.items(), key=lambda item: item[1])
-                line += (f"; closest of the rest {dist * 1000:.1f} mm — {middle_ellipsis(a, 18)} × "
-                         f"{middle_ellipsis(b, 18)}")
-        parts.append(f'<div class="rcs-how">{html.escape(line)}</div>')
+    runtime = runtime_line(analysis)
+    if runtime:
+        parts.insert(2, f'<div class="rcs-run" title="Two robots\' moving links are checked at runtime, after '
+                        f'both arms are planned: never sampled, never disabled">{html.escape(runtime)}</div>')
     unpaired = [n for i, n in enumerate(analysis.body_names) if i not in set(paired_bodies(analysis))]
     if unpaired:
         names = ", ".join(unpaired)
@@ -292,7 +298,48 @@ _SUMMARY_CSS = """<style>
 .rcs-how{opacity:.68;font-size:11.5px}
 .rcs-near{font-size:11.5px;opacity:.85}
 .rcs-amber{color:#e0a030;opacity:1}
+.rcs-run{font-size:11.5px;opacity:.85}
 </style>"""
+
+
+# ── the legend (a page of its own: the viewer's "Legend" tab) ─────────────────────────────────
+
+
+def legend_html(analysis: CollisionAnalysis | None = None, *, near_miss: float = NEAR_MISS_M) -> str:
+    """What every mark in the matrix means, with counts when `analysis` is given, then how to drive
+    it. Self-contained (its own swatch CSS), so it renders in a tab the matrix is not in."""
+    counts = analysis.counts() if analysis is not None else {}
+    runtime = len(runtime_pairs(analysis)) if analysis is not None else None
+
+    def row(swatch: str, name: str, meaning: str, count: int | None = None) -> str:
+        n = f' <b>{count:,}</b>' if count is not None else ""
+        return (f'<div class="rcl-row"><i class="rcl-sw" style="{swatch}"></i><div><b>{html.escape(name)}</b>{n}'
+                f'<div class="rcl-m">{html.escape(meaning)}</div></div></div>')
+
+    allowed = {"Never": "allowed: no sample touched",
+               "Adjacent": "allowed: joined by a joint, never sampled",
+               "Default": "allowed: touching at the default pose, never sampled",
+               "Always": "allowed: touching in more than 95 % of the samples (a modelling artefact)"}
+    rows = [row(f"background:{CELL_CSS['Checked']}", "Checked",
+                "the planner tests it: some samples touch, some do not", counts.get("Checked"))]
+    if runtime is None or runtime:
+        rows.append(row(f"background:{RUNTIME_HATCH}", "Checked at runtime", RUNTIME_MEANING, runtime))
+    rows += [row(f"background:{CELL_CSS[v]}", v, allowed[v], counts.get(v)) for v in ("Never", "Adjacent",
+                                                                                     "Default", "Always")]
+    rows.append(row(f"box-shadow:inset 0 0 0 2px {AMBER}", "Amber ring",
+                    f"a Never pair that came within {near_miss * 1000:.0f} mm in some sample"))
+    rows.append(row("background:radial-gradient(circle,#fff 0 35%,transparent 40%)", "Dot",
+                    "a Checked pair touching at the pose shown"))
+    how = ("Click a cell for the pair, a row label or column number for the body, or a body in 3D; "
+           "type pair:a|b, a × b or a body name in Selection. Click the selection again to clear it. "
+           "A pair poses the world at its witness: the first touching sample, the default pose, or for a "
+           "Never pair the sample where it came closest. A runtime pair shows the default pose.")
+    return ('<style>.rcl{font-size:12px;line-height:1.4;padding:2px 10px 8px}'
+            '.rcl-row{display:flex;gap:8px;align-items:flex-start;margin:0 0 6px}'
+            '.rcl-sw{flex:0 0 12px;width:12px;height:12px;border-radius:2px;margin-top:2px}'
+            '.rcl-m{opacity:.72;font-size:11.5px}.rcl-how{opacity:.72;font-size:11.5px;margin-top:8px;'
+            'border-top:1px solid rgba(150,160,175,.3);padding-top:6px}</style>'
+            f'<div class="rcl">{"".join(rows)}<div class="rcl-how">{html.escape(how)}</div></div>')
 
 
 # ── the matrix ──────────────────────────────────────────────────────────────────────────────
@@ -385,8 +432,8 @@ def matrix_html(
                 if verdict == "Never" and dist is not None and dist < near_miss:
                     cls.append("near")
                     near_any = True
-                if kept_checked(analysis, k):
-                    cls.append("kept")
+                if runtime_pair(analysis, k):
+                    cls.append("runtime")
                 if pair in touch:
                     cls.append("touch")
                 title = pair_title(analysis, names[i], names[j], k, dist)
@@ -400,10 +447,10 @@ def matrix_html(
                       f'<i class="rcm-sw v-{verdict.lower()}"></i>{verdict} <b>{counts.get(verdict, 0)}</b></span>')
     legend.append("</div>")
     notes = []
-    if any(kept_checked(analysis, k) for k in range(len(analysis.verdict))):
-        notes.append('<span title="Two robots whose reaches overlap: never disabled on sampling alone, so '
-                     'checked although the analysis recorded no touch"><i class="rcm-sw v-checked kept"></i>'
-                     'Checked, no touch recorded (two robots)</span>')
+    runtime = runtime_pairs(analysis)
+    if runtime:
+        notes.append(f'<span title="{html.escape(RUNTIME_MEANING)}"><i class="rcm-sw v-checked runtime"></i>'
+                     f'{html.escape(RUNTIME_LABEL)} <b>{len(runtime)}</b></span>')
     if touch:
         notes.append('<span><i class="rcm-dot"></i>touching at the pose shown</span>')
     if near_any:  # only a Never pair is a near miss; a Checked pair close by is already checked
@@ -470,7 +517,9 @@ def _matrix_css(n: int) -> str:
         ".rcm-dot{border-radius:50%;background:#fff;width:6px;height:6px;vertical-align:1px}"
         ".rcm-ring{box-shadow:inset 0 0 0 2px " + AMBER + "}"
         + colours + hover +
-        ".rcm .kept{background:repeating-linear-gradient(135deg,#3d7fd9 0 2px,#2a5596 2px 4px)}"
+        # WHY a hatch of the Checked blue: a runtime pair IS checked (by the planner, later), so it
+        # keeps the colour; the stripes say "not from samples".
+        ".rcm .runtime{background:" + RUNTIME_HATCH + "}"
         "</style>"
     )
 
@@ -480,11 +529,13 @@ __all__ = [
     "CELL_CSS",
     "LEGEND_ORDER",
     "NEAR_MISS_M",
+    "RUNTIME_LABEL",
+    "RUNTIME_MEANING",
     "SELECTION_LABEL",
     "VERDICTS",
     "VERDICT_RGB",
     "canonical_pair",
-    "kept_checked",
+    "legend_html",
     "matrix_html",
     "matrix_order",
     "middle_ellipsis",
@@ -493,6 +544,9 @@ __all__ = [
     "pair_title",
     "paired_bodies",
     "parse_selection",
+    "runtime_line",
+    "runtime_pair",
+    "runtime_pairs",
     "selection_value",
     "summary_html",
     "swept_overlap",

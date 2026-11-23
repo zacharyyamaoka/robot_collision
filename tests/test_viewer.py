@@ -217,27 +217,49 @@ def test_view_starts_on_port_zero_serves_and_stops(tmp_path):
     assert handle.viewer.stopped
 
 
-def test_two_robot_pairs_checked_without_a_touch_say_why():
-    from robot_collision.matrix_html import kept_checked
+def test_two_robots_moving_links_are_left_to_runtime_and_say_so():
+    from robot_collision.matrix_html import legend_html, runtime_pair
 
     world = EXAMPLES["two_planar_arms"]()
     a = analyze(world, samples=300, seed=0, method="brute")
-    kept = [k for k in range(len(a.verdict)) if kept_checked(a, k)]
-    assert kept, "two arms whose reaches overlap must keep a no-hit pair Checked"
-    k = kept[0]
+    runtime = [k for k in range(len(a.verdict)) if runtime_pair(a, k)]
+    assert len(runtime) == a.stats["pairs_left_to_runtime"] > 0
+    assert all(a.verdict[k] == "Checked" and a.independent[k] and a.tested[k] == 0 for k in runtime)
+    k = runtime[0]
     i, j = (int(x) for x in a.pairs[k])
-    assert a.verdict[k] == "Checked" and a.hits[k] == 0 and a.independent[k]
     text = matrix_html(a)
-    titles = [unescape(c["title"]) for c in cells(text) if "kept" in c["cls"]]
-    assert len(titles) == 2 * len(kept)
-    assert (f"{a.body_names[i]} × {a.body_names[j]} — Checked: two robots whose reaches overlap; never disabled on "
-            f"sampling alone (0 of 300 samples hit)") in titles
-    assert "Checked, no touch recorded (two robots)" in text
-    unproven = a.stats["pairs_cross_robot_unproven"]
-    assert f"{unproven} two-robot pairs whose reaches overlap" in summary_html(a)
-    # A single robot never has such pairs.
+    titles = [unescape(c["title"]) for c in cells(text) if "runtime" in c["cls"]]
+    assert len(titles) == 2 * len(runtime)  # both triangles, hatched
+    assert (f"{a.body_names[i]} × {a.body_names[j]} — Checked: two robots' moving links: left to runtime, "
+            f"checked after both arms are planned; never sampled") in titles
+    assert not any("samples" in t.split("never sampled")[0] for t in titles)  # never quotes a sample count
+    assert f"Checked at runtime (two robots&#x27; moving links) <b>{len(runtime)}</b>" in text
+    # three robots here (left, right, far): "different robots'", the two-arm wording is for two
+    summary = unescape(summary_html(a))
+    assert f"{len(runtime)} pairs between different robots' moving links are left to runtime" in summary
+    assert "pairs_cross_robot_unproven" not in a.stats and "reaches overlap" not in summary
+    assert "Checked at runtime" in legend_html(a) and f"<b>{len(runtime)}</b>" in legend_html(a)
+    # Grounded links of another robot are judged like scene: sampled, never left to runtime.
+    bases = {a.body_names.index(n) for n in ("left_base", "right_base", "far_base")}
+    assert not any(runtime_pair(a, k) for k, (p, q) in enumerate(a.pairs.tolist()) if p in bases or q in bases)
+    # A single robot never has such pairs, and MoveIt's rule ("sampled") samples them all.
     single = analyze(EXAMPLES["planar_arm_scene"](), samples=100, method="brute")
-    assert not any(kept_checked(single, k) for k in range(len(single.verdict)))
+    assert not any(runtime_pair(single, k) for k in range(len(single.verdict)))
+    assert "left to runtime" not in summary_html(single) and "Checked at runtime" not in matrix_html(single)
+    moveit = analyze(world, samples=300, seed=0, method="brute", cross_robot="sampled")
+    assert not any(runtime_pair(moveit, k) for k in range(len(moveit.verdict)))
+    assert "of 300 samples" in pair_title(moveit, a.body_names[i], a.body_names[j], k)
+
+
+def test_two_arms_get_the_two_arm_wording():
+    from robot_collision.matrix_html import runtime_line
+
+    pytest.importorskip("trimesh")
+    from robot_collision import urdf  # noqa: F401  (registers ur_cell)
+
+    a = analyze(EXAMPLES["ur_cell"](), samples=200, seed=0)
+    n = a.stats["pairs_left_to_runtime"]
+    assert n > 0 and runtime_line(a) == f"{n} pairs between the two arms' moving links are left to runtime"
 
 
 def test_closest_approach_is_the_exhaustive_minimum():
@@ -257,45 +279,102 @@ def test_closest_approach_is_the_exhaustive_minimum():
         assert calls <= 200
 
 
-def test_a_kept_pair_poses_at_its_closest_approach(tmp_path):
-    from robot_collision.matrix_html import kept_checked
+def test_a_runtime_pair_shows_the_default_pose_and_never_claims_samples(tmp_path):
+    from robot_collision.matrix_html import runtime_pair
     from robot_collision.viewer import view
 
     handle = view(EXAMPLES["two_planar_arms"](), samples=300, method="brute", out_dir=tmp_path)
     try:
         a = handle.current.analysis
-        k = next(k for k in range(len(a.verdict)) if kept_checked(a, k))
+        k = next(k for k in range(len(a.verdict)) if runtime_pair(a, k))
         names = [a.body_names[int(x)] for x in a.pairs[k]]
         handle.select(f"pair:{names[0]}|{names[1]}")
         state = handle.state()
-        assert state["pose"] == "sample" and state["pose_note"].startswith("no sample touches; closest approach")
+        assert state["kind"] == "pair" and state["pose"] == "default"
+        assert state["pose_note"] == "left to runtime, so no sample is its witness"
+        evidence = unescape(handle.detail_float.content)
+        assert "left to runtime" in evidence and "never sampled" in evidence
+        assert "Exact over all" not in evidence  # no exact count: the pair was never sampled
+        assert "For scale only: in the 300 sampled poses" in evidence  # the cheap closest approach
         assert f"{names[0]}|{names[1]}" in state["closest_mm"]
+        assert "Shown: the default pose — left to runtime, so no sample is its witness; here they are" in evidence
+        caption = unescape(handle.caption_float.content)
+        assert "(left to runtime)" in caption and "More in the Evidence tab" in caption
     finally:
         handle.viewer.stop()
 
 
-def test_kept_pair_text_never_claims_no_touch_for_unresolved_samples(scene):
+def test_runtime_pair_text_never_quotes_samples_even_with_counts(scene):
     import dataclasses
 
-    from robot_collision.analysis import CollisionAnalysis
-    from robot_collision.matrix_html import pair_evidence
+    from robot_collision.matrix_html import pair_evidence, runtime_pair
 
-    if "independent" not in CollisionAnalysis.__dataclass_fields__:
-        pytest.skip("analysis without the cross-robot fields")
     _, a = scene
-    k = a.pair_index("arm_link1", "post")  # Never in the fixture; re-labelled as a two-robot pair below
+    k = a.pair_index("arm_link1", "post")  # Never in the fixture; re-labelled as two robots' moving links
     independent = np.zeros(len(a.verdict), bool)
     independent[k] = True
     verdict = list(a.verdict)
     verdict[k] = "Checked"
-    tested = a.tested.copy()
-    tested[k] = 380  # a method that stopped early: 20 of 400 samples unresolved
-    fake = dataclasses.replace(a, verdict=tuple(verdict), independent=independent, cross_robot="checked",
-                               tested=tested)
-    text = pair_evidence(fake, k, closest_m=0.0)
-    assert "0 of 380 samples hit, 20 left unresolved" in text and "touching in an unresolved sample" in text
-    assert "no sampled touch" not in matrix_html(fake) and "no touch recorded" in matrix_html(fake)
-    assert "1 touch in samples the method left unresolved" in summary_html(fake, {("arm_link1", "post"): 0.0})
+    fake = dataclasses.replace(a, verdict=tuple(verdict), independent=independent, cross_robot="runtime")
+    assert runtime_pair(fake, k)
+    text = pair_evidence(fake, k, closest_m=0.004)
+    assert text == "two robots' moving links: left to runtime, checked after both arms are planned; never sampled"
+    assert "runtime" in [c["cls"] for c in cells(matrix_html(fake)) if "arm_link1 × post" in unescape(c["title"])][0]
+    assert "1 pair between" in unescape(summary_html(fake))
+    # Under MoveIt's rule the same flags mean nothing special: the pair is sampled like any other.
+    sampled = dataclasses.replace(fake, cross_robot="sampled")
+    assert not runtime_pair(sampled, k) and "samples" in pair_evidence(sampled, k)
+
+
+def test_matrix_floats_by_default_and_the_layout_switch_moves_it(tmp_path):
+    from robot_collision.viewer import CONTROLS_WIDTH_PX, MATRIX_LAYOUTS, view
+
+    handle = view(EXAMPLES["planar_arm_scene"](), samples=300, method="brute", out_dir=tmp_path)
+    try:
+        assert handle.state()["matrix_layout"] == "floating"
+        assert handle.matrix_panel.visible and not any(h.visible for h in handle._docked)
+        assert handle.layout_dropdown.value == MATRIX_LAYOUTS["floating"]
+        assert 'class="rcm rcm-i"' in handle.matrix_float.content and handle.summary_float.content
+        assert "Checked" in handle.legend_float.content
+        handle.select("pair:arm_link2|post")
+        # One logical selection: both layouts' boxes hold it; the floating one is the one shown.
+        assert handle.selection_float.value == handle.selection_docked.value == "pair:arm_link2|post"
+        assert handle.selection is handle.selection_float
+        assert handle.state()["matrix_selected_cells"] == 2
+        assert "arm_link2" in handle.caption_float.content and "Shown: sample" in handle.detail_float.content
+        # Typing in the box of the layout shown drives the same path as a click.
+        handle.selection_float.value = "table"
+        assert handle.state()["kind"] == "body" and handle.selection_docked.value == "table"
+
+        handle.set_matrix_layout("docked")
+        state = handle.state()
+        assert state["matrix_layout"] == "docked" and handle.selection is handle.selection_docked
+        assert not handle.matrix_panel.visible and all(h.visible for h in handle._docked)
+        assert handle.layout_dropdown.value == MATRIX_LAYOUTS["docked"]
+        # The newly shown layout got the current content at once (the selection survives the switch).
+        assert 'data-cur="body:table"' in handle.matrix_docked.content
+        assert "table" in handle.detail_docked.content and handle.summary_docked.content
+        handle.layout_dropdown.value = MATRIX_LAYOUTS["floating"]  # the in-app switch, as a click sets it
+        assert handle.state()["matrix_layout"] == "floating" and handle.matrix_panel.visible
+        assert CONTROLS_WIDTH_PX < 440
+        with pytest.raises(ValueError):
+            handle.set_matrix_layout("sideways")
+    finally:
+        handle.viewer.stop()
+
+
+def test_docked_layout_is_todays_panel(tmp_path):
+    from robot_collision.viewer import view
+
+    handle = view(EXAMPLES["planar_arm_scene"](), samples=300, method="brute", out_dir=tmp_path, matrix="docked")
+    try:
+        assert handle.state()["matrix_layout"] == "docked" and not handle.matrix_panel.visible
+        handle.select("arm_link1 × crate")
+        assert handle.state()["pose_note"].startswith("witness: closest approach")
+        assert "Closest approach over all 300 samples" in handle.detail_docked.content
+        assert handle.state()["matrix_selected_cells"] == 2
+    finally:
+        handle.viewer.stop()
 
 
 def test_near_miss_legend_only_for_never_pairs(scene):
@@ -304,3 +383,31 @@ def test_near_miss_legend_only_for_never_pairs(scene):
     assert a.verdict[k] == "Checked"
     text = matrix_html(a, closest={("arm_link2", "post"): 0.001})
     assert "within 5 mm" not in text and not any("near" in c["cls"] for c in cells(text))
+
+
+def test_floating_frame_puts_the_selection_right_of_the_window():
+    import contextlib
+    import math
+    from types import SimpleNamespace
+
+    from robot_collision.viewer import FLOAT_COVERS, CollisionViewer
+
+    camera = SimpleNamespace(fov=math.radians(75), aspect=1096 / 1000, position=(3.0, -3.0, 3.0),
+                             look_at=(0.0, 0.0, 0.0), up_direction=(0.0, 0.0, 1.0))
+    client = SimpleNamespace(camera=camera, atomic=contextlib.nullcontext)
+    lo, hi = np.array([0.2, -0.1, 0.3]), np.array([0.5, 0.25, 0.6])
+    CollisionViewer._fit_beside_window(client, lo, hi, np.array([1.0, -1.2, 1.5]), margin=1.5)
+    position, look_at = np.asarray(camera.position), np.asarray(camera.look_at)
+    forward = (look_at - position) / np.linalg.norm(look_at - position)
+    right = np.cross(forward, [0.0, 0.0, 1.0])
+    right /= np.linalg.norm(right)
+    tan_x = math.tan(math.atan(math.tan(camera.fov / 2) * camera.aspect))
+
+    def ndc_x(point):  # -1 = the canvas' left edge, +1 its right edge
+        v = np.asarray(point) - position
+        return float(v @ right) / float(v @ forward) / tan_x
+
+    assert ndc_x((lo + hi) / 2) == pytest.approx(FLOAT_COVERS, abs=0.02)  # mid-way across the free part
+    corners = [(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+    left_edge_of_free_part = -1 + 2 * FLOAT_COVERS
+    assert min(ndc_x(c) for c in corners) > left_edge_of_free_part and max(ndc_x(c) for c in corners) < 1

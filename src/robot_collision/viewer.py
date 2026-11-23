@@ -1,6 +1,7 @@
 """The ACM analysis in viser: the collision matrix is the primary control, the bodies are in 3D.
 
     python -m robot_collision view planar_arm_scene
+    python -m robot_collision view ur_cell --matrix docked          # the matrix inside the control panel
     python -m robot_collision view --urdf robot.urdf --samples 10000 --port 8080 --out ./acm
 
 Zach, 2026-11-23: *"There should also 100% be like a collision matrix view ... when you highlight
@@ -12,11 +13,19 @@ is right. So every verdict carries its evidence one click away:
   the body. Clicks write the visible ``Selection`` text widget through viser-3d-viewer's
   ``window.__v3d.setWidget`` bridge; typing ``pair:a|b`` / ``a × b`` / a body name there does the
   same (human/AI parity), and so does clicking a body in 3D.
+- **Where the matrix lives** (Zach, 2026-11-23: "prototype making the ACM floating widget in
+  viser"): ``floating`` (default) puts it in its own viser window (`gui.add_panel`, tabs Matrix /
+  Evidence / Legend) that the user drags, resizes, minimises or docks; ``docked`` keeps it inside
+  the control panel. A temporary bottom-right "Prototype" window switches the two live and the
+  browser remembers the pick (viser's client localStorage); ``--matrix`` sets the default. The
+  Selection box sits in the same tab as the matrix in both layouts, so the click bridge (which
+  looks the label up in the whole page) always finds exactly one, mounted with the matrix.
 - **Pair selected**: both bodies in two strong colours, everything else ghosted, the world posed at
   the pair's witness — the first touching sample (Checked / Always), the default pose (Default /
   Adjacent), or for a Never pair the sample where it came CLOSEST, with that distance in mm (exact:
   coal distance, branch-and-bound on the swept-box gap). A Never pair closer than
-  `NEAR_MISS_M` is flagged amber.
+  `NEAR_MISS_M` is flagged amber. A pair left to runtime (two robots' moving links, never
+  sampled) shows the default pose, plus its closest approach over the samples for scale.
 - **Body selected**: it in a strong colour, every other body coloured by its verdict with it ("who
   can this link hit?"; Never partners ghosted).
 - Geometry Visual / Collision / Both, swept-box wireframes, a sample scrubber (which checked pairs
@@ -50,13 +59,14 @@ from .matrix_html import (
     SELECTION_LABEL,
     VERDICT_RGB,
     canonical_pair,
+    legend_html,
     matrix_html,
     middle_ellipsis,
-    kept_checked,
     no_touch_pairs,
     pair_evidence,
     paired_bodies,
     parse_selection,
+    runtime_pair,
     selection_value,
     summary_html,
     swept_overlap,
@@ -223,9 +233,23 @@ GHOST_OPACITY = 0.14
 OVERLAY = (170, 225, 255)  # the collision shell over visuals ("Both"), unselected
 GROUP_PALETTE = ((150, 156, 166), (176, 160, 130), (120, 168, 160), (168, 140, 172), (140, 160, 190))
 SWEPT_ALL = (150, 170, 200)
+SELECTION_HINT = "pair:a|b, a × b or a body name; the matrix and 3D clicks write here"
 GEOMETRY_MODES = ("Visual", "Collision", "Both")
 SWEPT_MODES = ("Off", "Selection", "All")
 PANEL_WIDTH_PX = 440  # WHY: ~25 bodies need ~11 px cells beside 36 % labels; viser's medium is 320 px
+CONTROLS_WIDTH_PX = 340  # the control panel while the matrix floats: controls only
+FLOAT_WIDTH_PX = 420  # the floating matrix window's default width (the cells scale with it)
+FLOAT_AT = (16, 16)  # its default spot, px from the canvas' top-left (the view cube sits top-right)
+FLOAT_COVERS = 0.40
+"""While the matrix floats, "Frame selection" fits into the canvas right of this fraction. WHY a
+fraction, not the window's pixels: viser never reports a window's position back (placement is
+write-only), and the canvas' device pixels follow a DPR viser changes at run time; the window's
+default spot covers the left ~40 % of the canvas on a 1440 px screen. A window the user moved
+elsewhere is not followed: drag it aside, or turn Frame selection off."""
+MATRIX_LAYOUTS = {"floating": "Floating window", "docked": "Docked in panel"}
+"""Where the matrix lives: its own movable viser window, or inside the control panel."""
+LAYOUT_KEY = "robot_collision.matrix_layout"
+"""The browser's remembered pick (viser's client localStorage, per origin: host + port)."""
 
 
 def _hex(rgb) -> str:
@@ -286,7 +310,9 @@ class CollisionViewer:
     def __init__(self, viewer, sources: dict[str, Callable[[], World]], initial: str, *,
                  samples: int = 10_000, seed: int = 0, method: str | None = None,
                  out_dir: str | Path | None = None, preloaded: Mapping[str, CollisionAnalysis] | None = None,
-                 emit_state: bool = False):
+                 emit_state: bool = False, matrix: str = "floating"):
+        if matrix not in MATRIX_LAYOUTS:
+            raise ValueError(f"matrix must be one of {tuple(MATRIX_LAYOUTS)}, got {matrix!r}")
         self.viewer = viewer
         self.server = viewer.server
         self.sources = dict(sources)
@@ -314,6 +340,8 @@ class CollisionViewer:
         self._applied: dict[str, dict[str, Any]] = {}
         self._centers: dict[str, list[float]] = {}
         self._last_matrix = ""
+        self._sent: dict[int, str] = {}  # id(html handle) -> the content last sent to it
+        self.matrix_layout = matrix
         self._swept_handle = None
         self._root = None
         self._suppress = False
@@ -322,19 +350,25 @@ class CollisionViewer:
         self.exports: list[str] = []
         self._build_gui(initial)
         viewer.on_stop(self.close)
+        self.set_matrix_layout(matrix)
         self.load(initial)
+        self.server.on_client_connect(self._on_client_connect)
 
     # -- GUI ------------------------------------------------------------------------------
     def _build_gui(self, initial: str) -> None:
+        import viser
+
         gui = self.server.gui
         self.world_dropdown = gui.add_dropdown("World", tuple(self.sources), initial_value=initial,
                                                hint="Swap the robot / cell shown; nothing restarts")
-        self.summary = gui.add_html("")
-        self.matrix = gui.add_html("")
-        self.selection = gui.add_text(SELECTION_LABEL, initial_value="",
-                                      hint="pair:a|b, a × b or a body name; the matrix and 3D clicks write here")
-        self.clear_button = gui.add_button("Clear selection", color="gray")
-        self.detail = gui.add_html("")
+        # The docked layout: the matrix inside the control panel (shown only while it is picked).
+        self.summary_docked = gui.add_html("")
+        self.matrix_docked = gui.add_html("")
+        self.selection_docked = gui.add_text(SELECTION_LABEL, initial_value="", hint=SELECTION_HINT)
+        self.clear_docked = gui.add_button("Clear selection", color="gray")
+        self.detail_docked = gui.add_html("")
+        self._docked = (self.summary_docked, self.matrix_docked, self.selection_docked, self.clear_docked,
+                        self.detail_docked)
         with gui.add_folder("View", expand_by_default=True):
             self.geometry = gui.add_dropdown("Geometry", GEOMETRY_MODES, initial_value="Visual",
                                              hint="Visual meshes, collision shapes, or both (collision translucent)")
@@ -355,17 +389,40 @@ class CollisionViewer:
             self.export_html = gui.add_html(f'<div style="font-size:11.5px;opacity:.75;padding:0 10px">Writes to '
                                             f'{_esc(self.out_dir)} and offers a download.</div>')
         self.viewer.camera.add_gui(bounds=self._bounds)
-        with gui.add_folder("About", expand_by_default=False):
-            gui.add_markdown(
-                "Every pair of bodies gets MoveIt setup assistant's verdict from the sampled poses: "
-                "**Checked** (the planner must test it), and four allowed (skipped) kinds: "
-                "**Never** (no sample touched), **Adjacent** (joined by a joint), **Default** "
-                "(touching at the default pose), **Always** (touching in > 95 % of samples).\n\n"
-                "Click a cell for the pair, a row label or column number for the body; or type "
-                "`pair:a|b` / `a × b` / a body name in **Selection**; or click a body in 3D. "
-                "A pair poses the world at its witness: the first touching sample, the default "
-                "pose, or (Never) the sample where it came closest — that distance is the margin "
-                f"the verdict has. A Never pair within {NEAR_MISS_M * 1000:.0f} mm is amber.")
+        self.about = gui.add_folder("About", expand_by_default=False)
+        with self.about:
+            gui.add_html(legend_html())
+
+        # The floating layout: the matrix in its own window, tabs Matrix / Evidence / Legend. WHY the
+        # Selection box in the Matrix tab, not the control panel: the click bridge finds the widget
+        # by label anywhere in the page, but only while it is mounted, and a minimised (railed) control
+        # panel unmounts its widgets (measured 2026-11-23: 20 inputs -> 0), which would leave the
+        # matrix clicking into nothing. Same tab = mounted together.
+        self.matrix_panel = gui.add_panel()
+        with self.matrix_panel.add_tab("Matrix", viser.Icon.GRID_DOTS):
+            self.summary_float = gui.add_html("")
+            self.matrix_float = gui.add_html("")
+            self.selection_float = gui.add_text(SELECTION_LABEL, initial_value="", hint=SELECTION_HINT)
+            self.clear_float = gui.add_button("Clear selection", color="gray")
+            self.caption_float = gui.add_html("")
+        with self.matrix_panel.add_tab("Evidence", viser.Icon.FILE_SEARCH):
+            self.detail_float = gui.add_html("")
+        with self.matrix_panel.add_tab("Legend", viser.Icon.INFO_CIRCLE):
+            self.legend_float = gui.add_html(legend_html())
+        self.matrix_panel.float(x=FLOAT_AT[0], y=FLOAT_AT[1], width=FLOAT_WIDTH_PX)
+
+        # The temporary prototype switch (Zach's rule for gated variants: an in-app drop-down,
+        # bottom-right, remembered by the browser; never a URL flag). Delete with the losing layout.
+        self.proto_panel = gui.add_panel()
+        with self.proto_panel.add_tab("Prototype", viser.Icon.FLASK):
+            gui.add_html('<div style="margin:0 10px 2px;padding:3px 8px;border:1px dashed rgba(224,160,48,.85);'
+                         'border-radius:4px;font-size:11px;line-height:1.35;opacity:.85">Temporary: where the '
+                         'collision matrix lives. This browser remembers the pick.</div>')
+            self.layout_dropdown = gui.add_dropdown("Matrix layout", tuple(MATRIX_LAYOUTS.values()),
+                                                    initial_value=MATRIX_LAYOUTS[self.matrix_layout],
+                                                    hint="A floating window you can move, resize, minimise "
+                                                         "and dock, or inside the control panel")
+        self.proto_panel.float(x=-16, y=-16, width=260)
 
         def guarded(fn):
             def run(event):
@@ -378,14 +435,66 @@ class CollisionViewer:
             return run
 
         self.world_dropdown.on_update(guarded(lambda e: self.load(self.world_dropdown.value)))
-        self.selection.on_update(guarded(lambda e: self._on_selection_text()))
-        self.clear_button.on_click(guarded(lambda e: self.select("")))
+        for widget in (self.selection_docked, self.selection_float):
+            widget.on_update(guarded(lambda e, w=widget: self._on_selection_widget(w)))
+        for button in (self.clear_docked, self.clear_float):
+            button.on_click(guarded(lambda e: self.select("")))
+        self.layout_dropdown.on_update(guarded(self._on_layout_pick))
         self.geometry.on_update(guarded(lambda e: self._set_geometry(self.geometry.value)))
         self.swept.on_update(guarded(lambda e: self._set_swept(self.swept.value)))
         self.slider.on_update(guarded(lambda e: self._on_slider()))
         self.default_button.on_click(guarded(lambda e: self.show_default()))
         self.srdf_button.on_click(guarded(lambda e: self.export("srdf", e.client)))
         self.json_button.on_click(guarded(lambda e: self.export("json", e.client)))
+
+    @property
+    def selection(self):
+        """The Selection text widget of the layout shown (the other one holds the same text)."""
+        return self.selection_float if self.matrix_layout == "floating" else self.selection_docked
+
+    # -- where the matrix lives -------------------------------------------------------------
+    def set_matrix_layout(self, layout: str) -> None:
+        """Show the matrix in its floating window (``"floating"``) or inside the control panel
+        (``"docked"``), for every client; the content follows on the next render."""
+        if layout not in MATRIX_LAYOUTS:
+            raise ValueError(f"layout must be one of {tuple(MATRIX_LAYOUTS)}, got {layout!r}")
+        with self._lock:
+            self.matrix_layout = layout
+            floating = layout == "floating"
+            self._suppress = True
+            try:
+                if self.layout_dropdown.value != MATRIX_LAYOUTS[layout]:
+                    self.layout_dropdown.value = MATRIX_LAYOUTS[layout]
+            finally:
+                self._suppress = False
+            with self.server.atomic():
+                for handle in self._docked:
+                    handle.visible = not floating
+                self.about.visible = not floating  # the Legend tab says the same while it floats
+                self.matrix_panel.visible = floating
+            # WHY re-assert the width on a switch: the docked matrix needs ~440 px, the controls alone
+            # do not; it overrides a hand-dragged width only when the layout changes.
+            self.server.gui.main_panel.set_width(CONTROLS_WIDTH_PX if floating else PANEL_WIDTH_PX)
+            self.refresh(event="layout")
+
+    def _on_layout_pick(self, event) -> None:
+        if self._suppress:
+            return
+        layout = next(k for k, v in MATRIX_LAYOUTS.items() if v == self.layout_dropdown.value)
+        self.set_matrix_layout(layout)
+        if event.client is not None:
+            event.client.local_storage.set_item(LAYOUT_KEY, layout)
+
+    def _on_client_connect(self, client) -> None:
+        """Apply the layout this browser picked last time (viser runs this in its thread pool)."""
+        try:
+            stored = client.local_storage.get_item(LAYOUT_KEY, timeout=5.0)
+        except Exception:  # a browser that blocks storage, or one that left: keep the current layout
+            return
+        if stored in MATRIX_LAYOUTS and stored != self.matrix_layout:
+            with self.viewer.writing() as ok:
+                if ok:
+                    self.set_matrix_layout(stored)
 
     def _bounds(self):
         if self.current is None:
@@ -404,8 +513,9 @@ class CollisionViewer:
             loaded = self._loaded.get(key)
             if loaded is None:
                 self.world_dropdown.disabled = True
-                self.summary.content = (f'<div style="font-size:13px;padding:4px 0">Analysing '
-                                        f'<b>{_esc(key)}</b> ({self.samples:,} samples, {self.method})…</div>')
+                self._put(self.summary_float if self.matrix_layout == "floating" else self.summary_docked,
+                          f'<div style="font-size:13px;padding:4px 10px">Analysing <b>{_esc(key)}</b> '
+                          f'({self.samples:,} samples, {self.method})…</div>')
                 try:
                     world = self.sources[key]()
                     analysis = self.preloaded.get(key)
@@ -422,7 +532,8 @@ class CollisionViewer:
             try:
                 if self.world_dropdown.value != key:
                     self.world_dropdown.value = key
-                self.selection.value = ""
+                for widget in (self.selection_docked, self.selection_float):
+                    widget.value = ""
                 n = loaded.analysis.n_samples
                 self.slider.max = max(n - 1, 1)
                 self.slider.value = 0
@@ -511,19 +622,32 @@ class CollisionViewer:
     def select(self, text: str) -> None:
         """Select like the text box: ``pair:a|b``, ``a × b``, a body name, or "" to clear."""
         with self._lock:
-            if self.selection.value != text:
-                self.selection.value = text  # fires _on_selection_text synchronously
-            else:
-                self._on_selection_text()
+            self._sync_selection_widgets(text)
+            self._apply_selection(text)
 
-    def _on_selection_text(self) -> None:
+    def _sync_selection_widgets(self, text: str, skip=None) -> None:
+        """Both layouts' Selection boxes hold the same text (only one is shown)."""
+        self._suppress = True
+        try:
+            for widget in (self.selection_docked, self.selection_float):
+                if widget is not skip and widget.value != text:
+                    widget.value = text
+        finally:
+            self._suppress = False
+
+    def _on_selection_widget(self, widget) -> None:
         if self._suppress:
             return
+        with self._lock:
+            text = widget.value
+            self._sync_selection_widgets(text, skip=widget)
+            self._apply_selection(text)
+
+    def _apply_selection(self, text: str) -> None:
         with self._lock:
             loaded = self.current
             if loaded is None:
                 return
-            text = self.selection.value
             try:
                 kind, names = parse_selection(text, loaded.analysis.body_names)
                 if kind != "none":
@@ -547,6 +671,10 @@ class CollisionViewer:
     def _pose_witness(self, loaded: Loaded, names: tuple[str, str]) -> None:
         k = loaded.pair_k(*names)
         verdict = loaded.analysis.verdict[k]
+        if runtime_pair(loaded.analysis, k):
+            # Never sampled, so no sample proves anything: show the default pose (Zach, 2026-11-23).
+            self.pose_kind, self.pose_note = "default", "left to runtime, so no sample is its witness"
+            return
         rule = witness_rule(verdict)
         if rule == "default":
             self.pose_kind, self.pose_note = "default", f"witness: the default pose ({verdict})"
@@ -560,9 +688,6 @@ class CollisionViewer:
                     sample = first_touch(loaded.world, loaded.narrow, loaded.poses, i, j)
                     loaded.first_hits[k] = sample
             note = f"witness: first touching sample ({verdict})"
-            if sample < 0:  # Checked with no sampled touch (two robots): show how close they came
-                dist, sample = self.closest(loaded, names)
-                note = f"no sample touches; closest approach, {dist * 1000:.1f} mm ({verdict})"
         else:
             dist, sample = self.closest(loaded, names)
             note = f"witness: closest approach, {dist * 1000:.1f} mm (Never)"
@@ -672,7 +797,32 @@ class CollisionViewer:
                 continue
             if np.linalg.norm(direction) < 1e-9:
                 continue
-            self.viewer.camera.fit(lo, hi, direction=tuple(direction), client=client, margin=margin)
+            if self.matrix_layout == "floating":
+                self._fit_beside_window(client, lo, hi, direction, margin)
+            else:
+                self.viewer.camera.fit(lo, hi, direction=tuple(direction), client=client, margin=margin)
+
+    @staticmethod
+    def _fit_beside_window(client, lo, hi, direction, margin: float) -> None:
+        """Fit the box into the canvas right of `FLOAT_COVERS` and centre it there, so a click in the
+        floating matrix does not frame the pair behind the matrix (measured 2026-11-23: a Panda pair
+        framed at the canvas centre sat mostly under the window)."""
+        from viser_3d_viewer.camera import CameraPose, apply_pose, fit_pose, normalize
+
+        try:
+            fov_y, aspect = float(client.camera.fov), float(client.camera.aspect)
+        except (AssertionError, ZeroDivisionError):
+            return
+        free = 1.0 - FLOAT_COVERS
+        pose = fit_pose(lo, hi, direction, fov_y, aspect * free, margin)
+        half_width = pose.distance * float(np.tan(np.arctan(np.tan(fov_y / 2) * aspect)))
+        forward = -normalize(direction)
+        right = normalize(np.cross(forward, np.asarray(pose.up, float)))
+        # Moving the camera and its target left by s puts the box s to the right on screen; the free
+        # part's centre is FLOAT_COVERS / 2 of the canvas width (= FLOAT_COVERS half-widths) right.
+        shift = -FLOAT_COVERS * half_width * right
+        apply_pose(client, CameraPose(tuple(np.asarray(pose.position) + shift),
+                                      tuple(np.asarray(pose.look_at) + shift), pose.up))
 
     def _touching(self, loaded: Loaded, pose: np.ndarray) -> list[tuple[str, str]]:
         """Checked pairs in contact at this pose (what a planner would reject here)."""
@@ -773,61 +923,84 @@ class CollisionViewer:
     def _closest_m(self, loaded: Loaded) -> dict[tuple[str, str], float]:
         return {pair: d for pair, (d, _) in dict(loaded.closest).items()}
 
+    def _put(self, handle, content: str) -> None:
+        """Send `content` to an html handle unless it already shows exactly that.
+        WHY: the scrubber re-renders often, and the matrix is tens of kB."""
+        if self._sent.get(id(handle)) != content:
+            handle.content = content
+            self._sent[id(handle)] = content
+
     def _render_panels(self, loaded: Loaded, pose: np.ndarray) -> None:
         a = loaded.analysis
         closest = self._closest_m(loaded)
-        self.summary.content = summary_html(a, closest)
+        floating = self.matrix_layout == "floating"
         html_text = matrix_html(
             a, selected_pair=self.sel_names if self.sel_kind == "pair" else None,
             selected_body=self.sel_names[0] if self.sel_kind == "body" else None,
             touching=self.touching, closest=closest)
-        if html_text != self._last_matrix:  # WHY: the scrubber re-renders often; skip no-op resends
-            self.matrix.content = html_text
-            self._last_matrix = html_text
+        self._last_matrix = html_text
+        # Only the layout shown is written; a switch re-renders into the other one.
+        self._put(self.summary_float if floating else self.summary_docked, summary_html(a, closest))
+        self._put(self.matrix_float if floating else self.matrix_docked, html_text)
+        if floating:
+            self._put(self.legend_float, legend_html(a))
         self._render_detail(pose)
         self._render_pose(loaded)
 
     def _render_detail(self, pose: np.ndarray | None = None) -> None:
+        """The selection's evidence: a calm head (who, verdict, why) and the detail under it. Docked:
+        both under the matrix. Floating: the head under the matrix, everything in the Evidence tab."""
         loaded = self.current
         a = loaded.analysis
-        style = '<div style="font-size:12px;line-height:1.45;margin:2px 0 8px;padding:0 10px">'
-        parts = [style]
+        head: list[str] = []
+        more: list[str] = []
         if self.sel_error:
-            parts.append(f'<div style="opacity:.85">{_esc(self.sel_error)}</div>')
+            head.append(f'<div style="opacity:.85">{_esc(self.sel_error)}</div>')
         if self.sel_kind == "none":
-            parts.append('<div style="opacity:.65">Click a cell (a pair), a row label (a body) or a body '
-                         'in 3D.</div>')
+            head.append('<div style="opacity:.65">Click a cell (a pair), a row label (a body) or a body '
+                        'in 3D.</div>')
         elif self.sel_kind == "pair":
             name_a, name_b = self.sel_names
             k = loaded.pair_k(name_a, name_b)
             verdict = a.verdict[k]
+            runtime = runtime_pair(a, k)
             i, j = a.body_names.index(name_a), a.body_names.index(name_b)
             if pose is None:
                 pose = loaded.world.poses(self.current_q())
             dist = body_distance(loaded.narrow.geoms[i], loaded.narrow.geoms[j], pose[i], pose[j])
-            closest = loaded.closest.get((name_a, name_b))
-            parts.append(
+            suffix = (" (allowed)" if verdict != "Checked" else " (left to runtime)" if runtime
+                      else " (the planner checks it)")
+            head.append(
                 f'<div><span style="color:{_hex(SELECT_A)}">■</span> {_esc(name_a)} × '
-                f'<span style="color:{_hex(SELECT_B)}">■</span> {_esc(name_b)} — <b>{verdict}</b>'
-                f'{" (allowed)" if verdict != "Checked" else " (the planner checks it)"}</div>')
-            parts.append(f'<div style="opacity:.8">{_esc(pair_evidence(a, k))}</div>')
-            if verdict in ("Checked", "Always") and int(a.tested[k]) < a.n_samples:
+                f'<span style="color:{_hex(SELECT_B)}">■</span> {_esc(name_b)} — <b>{verdict}</b>{suffix}</div>')
+            head.append(f'<div style="opacity:.8">{_esc(pair_evidence(a, k))}</div>')
+            if runtime:
+                # For scale only: one pair, branch and bound over the samples' poses (cheap, cached).
+                d, s = self.closest(loaded, (name_a, name_b))
+                near = (f"they touch in some (e.g. sample {s:,})" if d <= 0
+                        else f"they come within <b>{d * 1000:.1f} mm</b> (sample {s:,})")
+                more.append(f'<div style="opacity:.85">For scale only: in the {a.n_samples:,} sampled poses '
+                            f'(both arms at the same sample) {near}. The planner checks this pair at runtime, '
+                            f'so no sample decides it.</div>')
+            elif verdict in ("Checked", "Always") and int(a.tested[k]) < a.n_samples:
                 # The method's counts are lower bounds (it stopped early); count exactly, once.
                 if k not in loaded.exact:
                     loaded.exact[k] = exact_hits(loaded.world, loaded.narrow, loaded.poses, i, j)
                 hits = loaded.exact[k]
-                parts.append(f'<div>Exact over all {a.n_samples:,} samples: <b>{hits:,}</b> touch '
-                             f'({100.0 * hits / a.n_samples:.1f} %).</div>')
-            if (verdict == "Never" or kept_checked(a, k)) and closest is not None:
+                more.append(f'<div>Exact over all {a.n_samples:,} samples: <b>{hits:,}</b> touch '
+                            f'({100.0 * hits / a.n_samples:.1f} %).</div>')
+            closest = loaded.closest.get((name_a, name_b))
+            if verdict == "Never" and closest is not None:
                 d, s = closest
-                amber = verdict == "Never" and d < NEAR_MISS_M
-                parts.append(f'<div style="{"color:#e0a030" if amber else ""}">Closest approach over all '
-                             f'{a.n_samples:,} samples: <b>{d * 1000:.1f} mm</b> at sample {s}'
-                             f'{" — under %.0f mm: a near miss" % (NEAR_MISS_M * 1000) if amber else ""}</div>')
+                amber = d < NEAR_MISS_M
+                more.append(f'<div style="{"color:#e0a030" if amber else ""}">Closest approach over all '
+                            f'{a.n_samples:,} samples: <b>{d * 1000:.1f} mm</b> at sample {s}'
+                            f'{" — under %.0f mm: a near miss" % (NEAR_MISS_M * 1000) if amber else ""}</div>')
             where = f"sample {self.sample_index}" if self.pose_kind == "sample" else "the default pose"
             here = "touching" if dist <= 0 else f"{dist * 1000:.1f} mm apart"
-            parts.append(f'<div>Shown: {_esc(where)}{" — " + _esc(self.pose_note) if self.pose_note else ""}'
-                         f'; here they are <b>{here}</b>.</div>')
+            note = self.pose_note if self.pose_note and self.pose_note != where else ""
+            more.append(f'<div>Shown: {_esc(where)}{" — " + _esc(note) if note else ""}'
+                        f'; here they are <b>{here}</b>.</div>')
         else:
             name = self.sel_names[0]
             i = a.body_names.index(name)
@@ -838,16 +1011,23 @@ class CollisionViewer:
                     partners.setdefault(a.verdict[k], []).append(other)
             counts = " · ".join(f"{v} {len(partners[v])}" for v in ("Checked", "Never", "Adjacent", "Default",
                                                                       "Always") if partners.get(v))
-            parts.append(f'<div><span style="color:{_hex(SELECT_A)}">■</span> <b>{_esc(name)}</b> '
-                         f'<span style="opacity:.65">({_esc(a.groups[i])})</span> with the other bodies: '
-                         f'{_esc(counts)}</div>')
+            head.append(f'<div><span style="color:{_hex(SELECT_A)}">■</span> <b>{_esc(name)}</b> '
+                        f'<span style="opacity:.65">({_esc(a.groups[i])})</span> with the other bodies: '
+                        f'{_esc(counts)}</div>')
             checked = partners.get("Checked", [])
-            parts.append(f'<div style="opacity:.85">Can hit (Checked): '
-                         f'{_esc(", ".join(checked)) if checked else "nothing — every pair is allowed"}</div>')
-            parts.append('<div style="opacity:.65">3D: partners in their verdict colour; Never partners '
-                         'ghosted.</div>')
-        parts.append("</div>")
-        self.detail.content = "".join(parts)
+            more.append(f'<div style="opacity:.85">Can hit (Checked): '
+                        f'{_esc(", ".join(checked)) if checked else "nothing — every pair is allowed"}</div>')
+            more.append('<div style="opacity:.65">3D: partners in their verdict colour; Never partners '
+                        'ghosted.</div>')
+        box = '<div style="font-size:12px;line-height:1.45;margin:2px 0 8px;padding:0 10px">'
+        if self.matrix_layout == "floating":
+            hint = ([] if self.sel_kind == "none" else
+                    ['<div style="opacity:.55;font-size:11px">More in the Evidence tab: counts, closest '
+                     'approach, the pose shown.</div>'])
+            self._put(self.caption_float, box + "".join(head + hint) + "</div>")
+            self._put(self.detail_float, box + "".join(head + more) + "</div>")
+        else:
+            self._put(self.detail_docked, box + "".join(head + more) + "</div>")
 
     def _render_pose(self, loaded: Loaded) -> None:
         a = loaded.analysis
@@ -936,6 +1116,7 @@ class CollisionViewer:
         loaded = self.current
         return {
             "world": loaded.key if loaded else None,
+            "matrix_layout": self.matrix_layout,
             "selection": self.selection.value,
             "kind": self.sel_kind,
             "names": list(self.sel_names),
@@ -1002,17 +1183,18 @@ def _make_viewer(port: int, host: str, title: str):
 
 def view(world: World, analysis: CollisionAnalysis | None = None, *, samples: int = 10_000, seed: int = 0,
          port: int = 0, host: str = "127.0.0.1", method: str | None = None, out_dir: str | Path | None = None,
-         emit_state: bool = False) -> CollisionViewer:
+         emit_state: bool = False, matrix: str = "floating") -> CollisionViewer:
     """Open the viewer on `world` (analysed now unless `analysis` is given); returns at once with
     the running `CollisionViewer` (``.viewer.url``, ``.state()``, ``.select()``,
-    ``.viewer.stop()``). The example worlds stay one dropdown away."""
+    ``.viewer.stop()``). The example worlds stay one dropdown away. `matrix`: ``"floating"`` (its
+    own window) or ``"docked"`` (inside the control panel); the in-app Prototype switch changes it."""
     key = world.name
     viewer = _make_viewer(port, host, f"ACM · {key}")
     try:
         sources = _sources({key: lambda: world})
         return CollisionViewer(viewer, sources, key, samples=samples, seed=seed, method=method,
                                out_dir=out_dir, preloaded={key: analysis} if analysis is not None else None,
-                               emit_state=emit_state)
+                               emit_state=emit_state, matrix=matrix)
     except BaseException:
         viewer.stop()
         raise
@@ -1030,6 +1212,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--out", type=Path, default=None, help="where Export writes the SRDF / JSON (default ./acm)")
+    parser.add_argument("--matrix", choices=tuple(MATRIX_LAYOUTS), default="floating",
+                        help="where the collision matrix starts: its own floating window (default) or docked "
+                             "in the control panel; the in-app Prototype switch changes it live")
     parser.add_argument("--emit-state", action="store_true", help="print a STATE <json> line per change (tests)")
     args = parser.parse_args(argv)
 
@@ -1052,7 +1237,7 @@ def main(argv: list[str] | None = None) -> int:
     viewer = _make_viewer(args.port, args.host, f"ACM · {initial}")
     try:
         CollisionViewer(viewer, sources, initial, samples=args.samples, seed=args.seed, method=args.method,
-                        out_dir=args.out, emit_state=args.emit_state)
+                        out_dir=args.out, emit_state=args.emit_state, matrix=args.matrix)
     except BaseException:
         viewer.stop()
         raise
