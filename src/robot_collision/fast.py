@@ -47,8 +47,9 @@ from .analysis import (
     adjacency,
     classify,
     default_hits,
-    independence,
-    never_allowed,
+    cross_moving,
+    left_to_runtime,
+    moving_bodies,
 )
 from .geometry import Narrowphase, world_boxes
 from .world import Body, World
@@ -66,7 +67,7 @@ FIRST_BLOCK, MAX_BLOCK = 64, 4096
 
 def fast(world: World, configs: np.ndarray, *, seed: int = 0,
          always_fraction: float = DEFAULT_ALWAYS_FRACTION, margin: float = 0.0,
-         early_stop: bool = True, cross_robot: str = "checked") -> CollisionAnalysis:
+         early_stop: bool = True, cross_robot: str = "runtime") -> CollisionAnalysis:
     """Every pair's verdict from `configs` ``(N, dof)``, identical to `analysis.brute`'s (module
     docstring for how). ``early_stop=False`` keeps every shortcut but counts every hit."""
     clock = time.perf_counter
@@ -89,15 +90,14 @@ def fast(world: World, configs: np.ndarray, *, seed: int = 0,
     low = np.ascontiguousarray(boxes[:, :, 0].transpose(1, 0, 2))  # (B, N, 3): one body's boxes in a row
     high = np.ascontiguousarray(boxes[:, :, 1].transpose(1, 0, 2))
     pad = max(float(margin), 0.0) + EPS
-    never_ok = never_allowed(world, pairs, swept, margin, cross_robot)  # analysis' rule, as brute
+    moving = moving_bodies(poses)  # analysis' rule, exactly as brute
+    runtime = left_to_runtime(world, pairs, moving, cross_robot)
     t_boxes = clock()
 
     always_min = _always_min(n, always_fraction)
 
-    def bucket(h: int, never: bool = True) -> int:
-        """The verdict as a step function of hits (0 Never, 1 Checked, 2 Always); a pair that may not
-        be Never (two robots whose swept boxes meet) is Checked at 0 hits too."""
-        return (0 if never else 1) if h == 0 else 2 if h >= always_min else 1
+    def bucket(h: int) -> int:  # the verdict as a step function of hits (0 Never, 1 Checked, 2 Always)
+        return 0 if h == 0 else 2 if h >= always_min else 1
 
     hits = np.zeros(len(pairs), np.int64)
     tested = np.zeros(len(pairs), np.int64)
@@ -109,7 +109,7 @@ def fast(world: World, configs: np.ndarray, *, seed: int = 0,
     seconds_obb = seconds_narrow = 0.0
 
     for k, (i, j) in enumerate(pairs.tolist()):
-        if adjacent[k] or default_hit[k]:
+        if adjacent[k] or default_hit[k] or runtime[k]:
             continue
         if n == 0 or _box_gap(swept[i], swept[j]) > pad:
             stats["pairs_pruned_by_swept_boxes"] += int(n > 0)
@@ -135,8 +135,7 @@ def fast(world: World, configs: np.ndarray, *, seed: int = 0,
         known = n - len(candidates)  # certain misses so far
         possible = len(candidates)  # samples that may still hit
         position, block = 0, FIRST_BLOCK
-        never = bool(never_ok[k])
-        stop = early_stop and bucket(h, never) == bucket(h + possible, never)
+        stop = early_stop and bucket(h) == bucket(h + possible)
         while not stop and position < len(candidates):
             chunk = candidates[position:position + block]
             position += len(chunk)
@@ -148,7 +147,7 @@ def fast(world: World, configs: np.ndarray, *, seed: int = 0,
             stats["samples_pruned_by_obb"] += culled
             known += culled
             possible -= culled
-            stop = early_stop and bucket(h, never) == bucket(h + possible, never)
+            stop = early_stop and bucket(h) == bucket(h + possible)
             t = clock()
             for s, allowed in zip(chunk[keep].tolist(), shape_pairs[keep], strict=True):
                 if stop:
@@ -160,7 +159,7 @@ def fast(world: World, configs: np.ndarray, *, seed: int = 0,
                     h += 1
                     if first < 0:
                         first = s
-                stop = early_stop and bucket(h, never) == bucket(h + possible, never)
+                stop = early_stop and bucket(h) == bucket(h + possible)
             seconds_narrow += clock() - t
         if possible > 0:
             stats["pairs_stopped_early"] += 1
@@ -168,7 +167,7 @@ def fast(world: World, configs: np.ndarray, *, seed: int = 0,
         hits[k], tested[k], first_hit[k] = h, known, first
 
     verdict = tuple(classify(bool(adjacent[k]), bool(default_hit[k]), int(hits[k]), n, always_fraction,
-                             bool(never_ok[k])) for k in range(len(pairs)))
+                             bool(runtime[k])) for k in range(len(pairs)))
     sampled = int((~adjacent & ~default_hit).sum())
     stats.update({
         "method": "fast",
@@ -186,15 +185,14 @@ def fast(world: World, configs: np.ndarray, *, seed: int = 0,
         "early_stop": early_stop,
         "eps": EPS,
         "cross_robot": cross_robot,
-        # sampled pairs whose "no hit" would not have been enough (two robots, swept boxes meet)
-        "pairs_cross_robot_unproven": int((~never_ok & ~adjacent & ~default_hit).sum()),
+        "pairs_left_to_runtime": int(runtime.sum()),
     })
     return CollisionAnalysis(
         world_name=world.name, body_names=world.body_names, groups=world.groups, pairs=pairs,
         verdict=verdict, hits=hits, tested=tested, first_hit=first_hit, default_hit=default_hit,
         samples=configs, default_q=np.asarray(world.default_q), swept_boxes=swept, seed=seed,
         always_fraction=always_fraction, margin=margin, stats=stats, cross_robot=cross_robot,
-        independent=independence(world, pairs))
+        independent=cross_moving(world, pairs, moving))
 
 
 # ── pieces ────────────────────────────────────────────────────────────────────────────────────
