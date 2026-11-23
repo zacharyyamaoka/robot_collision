@@ -30,7 +30,8 @@ and a joint tree is a page of `xml.etree` (ported from robot_reach.urdf, robot_*
 each other). xacro must be expanded first.
 
 Importing this module also registers the URDF example worlds in `examples.EXAMPLES` (``ur5``,
-``panda``, ``ur_cell``), from the fixtures vendored under ``fixtures/`` (see VENDORED.txt there).
+``panda``, ``ur_cell``), from the fixtures vendored under ``fixtures/`` (see VENDORED.txt there), and
+the closed-chain ones of `robot_collision.loops` (``four_bar``, and ``bam_fb`` when bam_ws is here).
 """
 
 from __future__ import annotations
@@ -598,3 +599,8 @@ if PANDA_URDF.exists():
     def example_panda() -> World:
         """A Franka Panda with its hand (example-robot-data): mesh links, box fingers, a mimic joint."""
         return world_from_urdf(PANDA_URDF, name="panda")
+
+
+# WHY imported last: the closed-chain worlds (robot_collision.loops) are URDF worlds too, and every caller that
+# registers the URDF examples imports this module (the frozen ruler, the CLI, the viewer); loops imports from here.
+from . import loops  # noqa: E402,F401
