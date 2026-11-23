@@ -13,9 +13,10 @@ viser viewer shows why each pair got its verdict.
   (`docs/bench-2026-11-23.json`).
 - **Agrees with MoveIt's own files:** Panda matches MoveIt's shipped `panda.srdf` on 55 of 55 pairs,
   reasons included (`docs/oracle-2026-11-23.json`).
-- **Valid with two robots:** two independent arms are allowed to skip a pair only when their swept
-  boxes are apart. MoveIt's rule misses arm × arm collisions at 10k samples that 20k finds
-  (`tests/test_cross_robot.py`).
+- **Two robots, by your rule:** moving links of two different robots are left to runtime (never
+  sampled, never disabled); bases, the scene and self pairs are sampled (`tests/test_cross_robot.py`).
+- **Closed linkages:** the BAM FB five-bar samples only poses its loop can take; closing it turns two
+  open-tree "Checked" pairs into Never and marks the coupler pin Adjacent (`docs/loops.md`).
 <!-- numbers:end -->
 
 ```bash
@@ -67,11 +68,33 @@ analyze(cell).acm()   # every pair: link-link, arm-arm, arm-scene
 | Never | touching in no sample | allowed |
 | Checked | sometimes touching: the only pairs worth testing at runtime | checked |
 
-**Two robots (the one departure from MoveIt, `cross_robot="checked"`, the default).** Two independently
-moving robots collide whenever their swept volumes meet, but N paired samples test only N of the N × N
-pose combinations. So a pair across two robots is Never only when their swept boxes are apart, and is
-kept Checked otherwise, even with no hit. `cross_robot="sampled"` is MoveIt's rule. On the two-UR
-cell, MoveIt's rule at 10,000 samples disables arm × arm pairs that collide at 20,000.
+**Two robots (`cross_robot="runtime"`, the default; Zach, 2026-11-23).** "We are not interested in two
+arm to arm collision ... any kinda like grounded links we should check against, but not things that
+change." A moving link of one robot against a moving link of another is left to runtime: Checked, never
+sampled, never disabled. Grounded links (a base, a pedestal: any body whose pose never changes across
+the samples), the scene and self pairs are sampled like MoveIt. Sampling would also be wrong for two
+independent arms: N paired samples test only N of the N × N pose combinations, and on the two-UR cell
+MoveIt's rule at 10,000 samples calls arm × arm pairs Never that 20,000 sees hit.
+`cross_robot="sampled"` is MoveIt's rule.
+
+## Closed linkages (parallel robots)
+
+A URDF can't close a loop, so a five-bar's or delta's passive joints look free and uniform sampling
+poses the linkage where it can never go. `robot_collision.loops` takes the tree World, the actuated
+joints and the robot's own `expand(q)` (bam_robot_descriptions' kinematics plug-in contract), and gives
+a World over the actuated joints only: it samples poses that close, fills the passive joints, and marks
+the bodies joined at each closure Adjacent.
+
+```python
+from robot_collision.loops import Closure, closed_world_from_description
+world = closed_world_from_description(desc, actuated=motors, expand=arm.expand,
+                                      closures=[Closure("coupler_pin", "elbow_tip", "c2_tip", axis=(0, 0, 1))])
+```
+
+Proved on a crank-rocker with an independently computed answer (the open tree gets 4 of 15 pairs wrong,
+one of them dangerously), then on the BAM FB arm (`docs/bam_fb-2026-11-23.json`). The pin closes to
+5e-8 m against Pinocchio, and 72 % of uniform draws close. A delta needs only its `expand` and three
+ball closures (`docs/loops.md`). Floating bases (Digit) are on the roadmap.
 
 ## Fast, and provably the same
 
@@ -96,8 +119,9 @@ requires identical verdicts, an identical ACM digest and fewer narrowphase calls
 /home/bam/robot_collision/.venv/bin/python -m robot_collision view ur_cell
 ```
 
-The collision matrix is the main control, drawn as a custom widget in viser's panel, grouped by robot
-and scene and coloured by verdict:
+The collision matrix floats in its own viser window (`gui.add_panel`: drag, resize, minimise, dock),
+with tabs Matrix / Evidence / Legend; `--matrix docked` puts it back in the side panel. It is grouped by
+robot and scene and coloured by verdict:
 
 - **Click a cell** to highlight both bodies in 3D and pose the world at the pair's witness: the first
   touching sample, the default pose, or, for a Never pair, its closest approach with the distance in mm.
@@ -116,6 +140,7 @@ and scene and coloured by verdict:
 | `analysis.py` | `analyze`, MoveIt's `classify`, the `brute` reference, `CollisionAnalysis` → ACM, save/load |
 | `fast.py` | the exact speed-ups |
 | `urdf.py` | URDF / `RobotDescription` → `World`; the UR5, Panda and two-UR cell examples |
+| `loops.py` | closed chains: actuated joints + the robot's `expand` → a World that only takes poses its loops can close |
 | `viewer.py`, `matrix_html.py` | the viser viewer and its clickable collision-matrix widget |
 
 Dependencies: numpy, [robot_msgs](https://github.com/zacharyyamaoka/robot_msgs), and
