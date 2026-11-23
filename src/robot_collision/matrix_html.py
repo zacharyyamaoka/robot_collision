@@ -142,9 +142,11 @@ def swept_overlap(analysis: CollisionAnalysis, i: int, j: int) -> bool:
 
 
 def kept_checked(analysis: CollisionAnalysis, k: int) -> bool:
-    """Pair ``k`` is Checked without a sampled touch: two independently moving robots whose swept
-    boxes meet (``cross_robot="checked"``), so missing a hit in paired samples proves nothing. Reads
-    the analysis' optional ``independent`` / ``cross_robot`` fields; False on an analysis without."""
+    """Pair ``k`` is Checked with no touch recorded: two independently moving robots whose swept
+    boxes meet (``cross_robot="checked"``), so missing a hit in paired samples proves nothing. "No
+    touch recorded", not "no touch": a method that stops once the verdict is settled (fast) can leave
+    samples unresolved, and one of them may touch (ur_cell, 2026-11-23: 0 of 9,980 resolved, brute
+    found 1 in 10,000). Reads the analysis' optional ``independent`` / ``cross_robot`` fields."""
     independent = getattr(analysis, "independent", None)
     return (analysis.verdict[k] == "Checked" and int(analysis.hits[k]) == 0 and independent is not None
             and bool(np.asarray(independent)[k]) and getattr(analysis, "cross_robot", "sampled") == "checked")
@@ -189,10 +191,14 @@ def pair_evidence(analysis: CollisionAnalysis, k: int, closest_m: float | None =
     if kept_checked(analysis, k):
         # WHY say the rule, not just the count: "0 hits" next to "Checked" reads like a bug. Two
         # independently moving robots meet whenever their reaches do; paired samples prove nothing.
+        unresolved = analysis.n_samples - tested
         sampled = f"0 of {tested:,} samples hit" if tested else "not sampled"
+        if tested and unresolved:
+            sampled += f", {unresolved:,} left unresolved"
         text = f"two robots whose reaches overlap; never disabled on sampling alone ({sampled})"
         if closest_m is not None:
-            text += f"; closest approach {closest_m * 1000:.1f} mm"
+            text += ("; touching in an unresolved sample" if closest_m <= 0
+                     else f"; closest approach {closest_m * 1000:.1f} mm")
         return text
     if tested < analysis.n_samples:
         # WHY no percentage: a method that stops a pair once its verdict is settled (fast) leaves
@@ -259,10 +265,16 @@ def summary_html(analysis: CollisionAnalysis, closest: Mapping[tuple[str, str], 
         known = {p: d for p, d in (closest or {}).items() if p in kept_pairs}
         count = int(unproven) if unproven is not None else len(kept)
         line = (f"{count} two-robot pair{'s' if count != 1 else ''} whose reaches overlap: never disabled on "
-                f"sampling alone; {len(kept)} of them with no sampled touch")
+                f"sampling alone; {len(kept)} of them with no touch recorded")
         if known:
-            (a, b), dist = min(known.items(), key=lambda item: item[1])
-            line += f"; closest {dist * 1000:.1f} mm — {middle_ellipsis(a, 18)} × {middle_ellipsis(b, 18)}"
+            touching = sum(d <= 0 for d in known.values())
+            if touching:
+                line += f"; {touching} touch in samples the method left unresolved"
+            apart = {p: d for p, d in known.items() if d > 0}
+            if apart:
+                (a, b), dist = min(apart.items(), key=lambda item: item[1])
+                line += (f"; closest of the rest {dist * 1000:.1f} mm — {middle_ellipsis(a, 18)} × "
+                         f"{middle_ellipsis(b, 18)}")
         parts.append(f'<div class="rcs-how">{html.escape(line)}</div>')
     unpaired = [n for i, n in enumerate(analysis.body_names) if i not in set(paired_bodies(analysis))]
     if unpaired:
@@ -324,6 +336,7 @@ def matrix_html(
         return f' data-s="{html.escape(value)}"' if interactive else ""
 
     cells: list[str] = []
+    near_any = False
     # Row 1: group bands over the columns.
     cells.append('<div class="rcm-corner"></div>')
     for group, members in order:
@@ -371,6 +384,7 @@ def matrix_html(
                 dist = closest.get(pair)
                 if verdict == "Never" and dist is not None and dist < near_miss:
                     cls.append("near")
+                    near_any = True
                 if kept_checked(analysis, k):
                     cls.append("kept")
                 if pair in touch:
@@ -388,11 +402,11 @@ def matrix_html(
     notes = []
     if any(kept_checked(analysis, k) for k in range(len(analysis.verdict))):
         notes.append('<span title="Two robots whose reaches overlap: never disabled on sampling alone, so '
-                     'checked although no sample touched"><i class="rcm-sw v-checked kept"></i>'
-                     'Checked, no sampled touch (two robots)</span>')
+                     'checked although the analysis recorded no touch"><i class="rcm-sw v-checked kept"></i>'
+                     'Checked, no touch recorded (two robots)</span>')
     if touch:
         notes.append('<span><i class="rcm-dot"></i>touching at the pose shown</span>')
-    if any(v < near_miss for v in closest.values()):
+    if near_any:  # only a Never pair is a near miss; a Checked pair close by is already checked
         notes.append(f'<span><i class="rcm-ring"></i>Never, but within {near_miss * 1000:.0f} mm</span>')
     if notes:
         legend.append('<div class="rcm-legend rcm-notes">' + "".join(notes) + "</div>")

@@ -232,7 +232,7 @@ def test_two_robot_pairs_checked_without_a_touch_say_why():
     assert len(titles) == 2 * len(kept)
     assert (f"{a.body_names[i]} × {a.body_names[j]} — Checked: two robots whose reaches overlap; never disabled on "
             f"sampling alone (0 of 300 samples hit)") in titles
-    assert "Checked, no sampled touch (two robots)" in text
+    assert "Checked, no touch recorded (two robots)" in text
     unproven = a.stats["pairs_cross_robot_unproven"]
     assert f"{unproven} two-robot pairs whose reaches overlap" in summary_html(a)
     # A single robot never has such pairs.
@@ -272,3 +272,35 @@ def test_a_kept_pair_poses_at_its_closest_approach(tmp_path):
         assert f"{names[0]}|{names[1]}" in state["closest_mm"]
     finally:
         handle.viewer.stop()
+
+
+def test_kept_pair_text_never_claims_no_touch_for_unresolved_samples(scene):
+    import dataclasses
+
+    from robot_collision.analysis import CollisionAnalysis
+    from robot_collision.matrix_html import pair_evidence
+
+    if "independent" not in CollisionAnalysis.__dataclass_fields__:
+        pytest.skip("analysis without the cross-robot fields")
+    _, a = scene
+    k = a.pair_index("arm_link1", "post")  # Never in the fixture; re-labelled as a two-robot pair below
+    independent = np.zeros(len(a.verdict), bool)
+    independent[k] = True
+    verdict = list(a.verdict)
+    verdict[k] = "Checked"
+    tested = a.tested.copy()
+    tested[k] = 380  # a method that stopped early: 20 of 400 samples unresolved
+    fake = dataclasses.replace(a, verdict=tuple(verdict), independent=independent, cross_robot="checked",
+                               tested=tested)
+    text = pair_evidence(fake, k, closest_m=0.0)
+    assert "0 of 380 samples hit, 20 left unresolved" in text and "touching in an unresolved sample" in text
+    assert "no sampled touch" not in matrix_html(fake) and "no touch recorded" in matrix_html(fake)
+    assert "1 touch in samples the method left unresolved" in summary_html(fake, {("arm_link1", "post"): 0.0})
+
+
+def test_near_miss_legend_only_for_never_pairs(scene):
+    _, a = scene
+    k = a.pair_index("arm_link2", "post")
+    assert a.verdict[k] == "Checked"
+    text = matrix_html(a, closest={("arm_link2", "post"): 0.001})
+    assert "within 5 mm" not in text and not any("near" in c["cls"] for c in cells(text))
