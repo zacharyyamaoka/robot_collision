@@ -220,3 +220,23 @@ def test_cell_arms_meet_over_the_belt_and_reach_their_bins():
     assert verdicts[("left_wrist_3_link", "conveyor")] == "Checked"
     assert verdicts[("left_wrist_3_link", "left_bin")] == "Checked"
     assert verdicts[("left_base_link", "right_base_link")] == "Never"
+
+
+def test_a_description_recipe_is_built_first():
+    """bam_robot_descriptions' parameter dataclasses are recipes: .build() gives the value with
+    to_urdf_string(). Duck-typed, so a stand-in proves it without importing the sibling package."""
+    from robot_collision.urdf import world_from_description
+
+    urdf = '<robot name="r"><link name="a"><collision><geometry><box size="0.1 0.1 0.1"/></geometry></collision></link></robot>'
+
+    class Built:
+        def to_urdf_string(self):
+            return urdf
+
+    class Recipe:
+        def build(self):
+            return Built()
+
+    assert world_from_description(Recipe()).body_names == ("a",)
+    with pytest.raises(TypeError, match="neither"):
+        world_from_description(object())

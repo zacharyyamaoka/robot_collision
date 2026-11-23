@@ -503,9 +503,13 @@ def world_from_description(desc, **kw) -> World:
 
     WHY duck-typed: bam_robot_descriptions is a sibling package and is never imported here. Its
     meshes resolve through `package_dirs` (an in-memory URDF has no folder of its own)."""
+    # WHY build() first: bam_robot_descriptions' parameter dataclasses (BamFbArmCad, ...) are
+    # recipes; .build() returns the URDF-mirror value that has to_urdf_string() (found 2026-11-23
+    # passing BamFbArmCad() in, the "pass my robot description in" case Zach asked for).
+    if not hasattr(desc, "to_urdf_string") and callable(getattr(desc, "build", None)):
+        desc = desc.build()
     if not hasattr(desc, "to_urdf_string"):
-        hint = "; call .build() first" if hasattr(desc, "build") else ""
-        raise TypeError(f"{type(desc).__name__} has no to_urdf_string(){hint}")
+        raise TypeError(f"{type(desc).__name__} has neither to_urdf_string() nor build()")
     return world_from_urdf(desc.to_urdf_string(), **kw)
 
 
