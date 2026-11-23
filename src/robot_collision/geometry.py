@@ -21,9 +21,14 @@ from .world import Body, Shape, World
 def coal_geometry(geometry: SolidPrimitive | Mesh) -> coal.CollisionGeometry:
     """The coal object for one robot_msgs shape (ROS conventions: centred, cylinders along z)."""
     if isinstance(geometry, Mesh):
+        vertices = np.asarray(geometry.vertices, float)
+        triangles = np.asarray(geometry.triangles, np.int64)
         model = coal.BVHModelOBBRSS()
-        model.beginModel()
-        model.addSubModel(np.asarray(geometry.vertices, float), np.asarray(geometry.triangles, np.int64))
+        # WHY sized beginModel + addVertices/addTriangles: coal 3.0.3's Python binding rejects the
+        # bare beginModel() and numpy arrays in addSubModel (found by lane A, 2026-11-23).
+        model.beginModel(len(triangles), len(vertices))
+        model.addVertices(vertices)
+        model.addTriangles(triangles)
         model.endModel()
         return model
     kind = int(geometry.type)
