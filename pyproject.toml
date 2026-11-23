@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "robot-collision"
+version = "0.1.0"
+description = "Allowed Collision Matrix for any robot, robots, or robot + scene: a pure FK function and its bodies in, a robot_msgs AllowedCollisionMatrix out, fast and proved equal to brute force; viewed in viser."
+readme = "README.md"
+authors = [{ name = "Zach Yamaoka" }]
+license = "MIT"
+requires-python = ">=3.11"
+# WHY numpy + robot_msgs + coal: robot_msgs is the shared vocabulary (the ACM is a robot_msg);
+# coal (hpp-fcl) is the stock narrowphase MoveIt/Pinocchio use, so a "collides" here means what it
+# means there. Mesh files (trimesh) and the viewer (viser) are extras, imported lazily.
+dependencies = ["numpy>=1.26", "robot-msgs>=0.3.0", "coal>=3.0"]
+
+[project.optional-dependencies]
+urdf = ["trimesh>=4"]
+# WHY viser pinned through viser-3d-viewer: the house viewer pins viser==1.1.1 (client contract).
+viz = ["viser==1.1.1", "viser-3d-viewer", "trimesh>=4"]
+test = ["pytest>=8", "trimesh>=4", "viser==1.1.1", "viser-3d-viewer"]
+
+[tool.uv.sources]
+robot-msgs = { path = "/home/bam/robot_msgs", editable = true }
+viser-3d-viewer = { path = "/home/bam/viser-3d-viewer", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/robot_collision"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
