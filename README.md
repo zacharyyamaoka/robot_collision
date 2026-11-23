@@ -6,6 +6,16 @@ checked. A fast method is held to give exactly the same matrix as the brute-forc
 viser viewer shows why each pair got its verdict.
 
 <!-- numbers:start -->
+- **Same ACM as brute force, faster:** a two-UR conveyor cell (22 bodies, 231 pairs) at MoveIt's
+  10,000 samples takes 17.2 s brute and 0.47 s fast
+  (36×, 3,858,776 vs 6,957
+  narrowphase calls). Verdicts are identical on every example world at every seed tried
+  (`docs/bench-2026-11-23.json`).
+- **Agrees with MoveIt's own files:** Panda matches MoveIt's shipped `panda.srdf` on 55 of 55 pairs,
+  reasons included (`docs/oracle-2026-11-23.json`).
+- **Valid with two robots:** two independent arms are allowed to skip a pair only when their swept
+  boxes are apart. MoveIt's rule misses arm × arm collisions at 10k samples that 20k finds
+  (`tests/test_cross_robot.py`).
 <!-- numbers:end -->
 
 ```bash
@@ -57,6 +67,12 @@ analyze(cell).acm()   # every pair: link-link, arm-arm, arm-scene
 | Never | touching in no sample | allowed |
 | Checked | sometimes touching: the only pairs worth testing at runtime | checked |
 
+**Two robots (the one departure from MoveIt, `cross_robot="checked"`, the default).** Two independently
+moving robots collide whenever their swept volumes meet, but N paired samples test only N of the N × N
+pose combinations. So a pair across two robots is Never only when their swept boxes are apart, and is
+kept Checked otherwise, even with no hit. `cross_robot="sampled"` is MoveIt's rule. On the two-UR
+cell, MoveIt's rule at 10,000 samples disables arm × arm pairs that collide at 20,000.
+
 ## Fast, and provably the same
 
 `method="brute"` is the coarse reference. It runs a narrowphase on every pair at every sample, like
@@ -73,6 +89,23 @@ certain for those same samples:
 
 `tests/test_acceptance.py` is frozen. It runs both methods on every example world at several seeds and
 requires identical verdicts, an identical ACM digest and fewer narrowphase calls.
+
+## The viewer
+
+```bash
+/home/bam/robot_collision/.venv/bin/python -m robot_collision view ur_cell
+```
+
+The collision matrix is the main control, drawn as a custom widget in viser's panel, grouped by robot
+and scene and coloured by verdict:
+
+- **Click a cell** to highlight both bodies in 3D and pose the world at the pair's witness: the first
+  touching sample, the default pose, or, for a Never pair, its closest approach with the distance in mm.
+- **Click a row**, or a body in 3D, to colour every other body by its verdict with that one ("who can
+  this link hit?").
+- **Controls:** Visual / Collision / Both geometry, swept boxes, a sample scrubber (joint angles in
+  degrees), SRDF / JSON export, and a world picker.
+- **API:** `from robot_collision.viewer import view; view(world)`.
 
 ## Layout
 
