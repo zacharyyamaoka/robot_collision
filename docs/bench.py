@@ -32,7 +32,10 @@ SUFFICIENCY_WORLDS = ("panda", "ur_cell")
 def sufficiency(name: str, ref) -> dict:
     """First-hit indices and hit counts of the Checked pairs at 10k, and what 20k changes."""
     names = ref.body_names
-    checked = [k for k, v in enumerate(ref.verdict) if v == "Checked"]
+    # WHY skip runtime pairs (two robots' moving links, Zach 2026-11-23): they are Checked by rule and
+    # never sampled, so they have no first hit to measure sampling sufficiency with.
+    runtime = ref.independent if ref.independent is not None else np.zeros(len(ref.pairs), bool)
+    checked = [k for k, v in enumerate(ref.verdict) if v == "Checked" and not runtime[k]]
     first = np.array([int(ref.first_hit[k]) for k in checked])
     hits = np.array([int(ref.hits[k]) for k in checked])
     pairs = sorted(({"a": names[ref.pairs[k, 0]], "b": names[ref.pairs[k, 1]], "first_hit": int(ref.first_hit[k]),
@@ -63,6 +66,7 @@ def sufficiency(name: str, ref) -> dict:
             never["by_sampling_same_group" if groups[i] == groups[j] else "by_sampling_cross_group"] += 1
     return {
         "world": name, "samples": SAMPLES, "seed": ref.seed, "checked_pairs": len(checked),
+        "left_to_runtime": int(np.asarray(runtime).sum()),
         "first_hit_quantiles": {q: int(np.quantile(first, q / 100)) for q in (50, 90, 99, 100)} if len(first) else {},
         "checked_first_seen_after_half": int((first >= SAMPLES // 2).sum()),
         "checked_with_at_most_10_hits": int((hits <= 10).sum()),

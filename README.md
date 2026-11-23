@@ -144,7 +144,7 @@ robot and scene and coloured by verdict:
 | `viewer.py`, `matrix_html.py` | the viser viewer and its clickable collision-matrix widget |
 
 Dependencies: numpy, [robot_msgs](https://github.com/zacharyyamaoka/robot_msgs), and
-[coal](https://github.com/coal-library/coal) (the narrowphase behind MoveIt, Pinocchio and mplib).
+[coal](https://github.com/coal-library/coal) (the narrowphase Pinocchio and mplib use; a fork of FCL, which MoveIt uses).
 `[urdf]` adds trimesh for mesh files; `[viz]` adds viser 1.1.1 via viser-3d-viewer.
 
 Prior art: MoveIt setup assistant's `computeDefaultCollisions`; mplib's `generate_srdf`; bam_ws
