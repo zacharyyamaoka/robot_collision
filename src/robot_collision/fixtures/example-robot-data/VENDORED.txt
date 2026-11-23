@@ -1,0 +1,14 @@
+Vendored from example-robot-data (https://github.com/Gepetto/example-robot-data),
+commit 25bf31293b42dcc032d1f139e9b031e13459a7a8 (2025-05-22), local copy /home/bam/example-robot-data.
+Copied unchanged, same relative paths, so the URDFs' package://example-robot-data/... names resolve
+with package_dirs=[this folder's parent]:
+
+  LICENSE                                   BSD-3-Clause (example-robot-data)
+  robots/ur_description/                    upstream ros-industrial/universal_robot, BSD (README.md)
+    urdf/ur5_robot.urdf, srdf/ur5.srdf, meshes/ur5/collision/*.stl
+  robots/panda_description/                 upstream frankaemika/franka_ros, Apache-2.0 (LICENSE)
+    urdf/panda.urdf, srdf/panda.srdf, meshes/collision/*.stl
+
+Not vendored: the visual .dae meshes (UR5 6.6 MB, Panda 10 MB; reading .dae also needs pycollada,
+which is not a dependency). robot_collision.urdf draws those links with their collision meshes and
+says so in World.meta["visual_fallback"].
