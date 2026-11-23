@@ -32,14 +32,17 @@ Nothing on the pages is a hand-typed number:
   checked against this build's own counts for the same robots and flagged on the page if they differ.
   WHY the bench is computed, not read from ``docs/bench-<date>.json``: the two-robot rule changed after
   that file was written (b7bb3aa), so its two-robot worlds' counts and times no longer describe the code;
-- the media come from the running viewer (``site/record_media.py``); captions say when a recording
-  predates the current two-robot rule.
+  the BAM FB closed-chain evidence, ``docs/bam_fb-<date>.json``, checked against what the viewer printed
+  for the same world while recording;
+- the media come from the running viewer (``site/record_media.py``): each caption's pair, verdict, sample
+  and distance are the viewer's own STATE line and evidence text for that click (site/media/steps.json),
+  and a caption says so if the viewer or the two-robot rule changed after the recording.
 
 Media: a plain build only READS site/media/. `--encode-media` re-encodes it from the raw recording in
-tmpfs (site/record_media.py writes it); so does a build that finds no site/media/hero.mp4. WHY
-(2026-11-23): every build used to re-encode whenever the raw webm sat in /dev/shm, and the host's memory
-guard killed one encode mid-write, leaving a corrupt hero.mp4. Encodes now go to a temp file and are
-renamed into place only when complete.
+tmpfs (/dev/shm/robot_collision_media_v3, which site/record_media.py writes); so does a build that finds
+no site/media/hero.mp4. WHY (2026-11-23): every build used to re-encode whenever the raw webm sat in
+/dev/shm, and the host's memory guard killed one encode mid-write, leaving a corrupt hero.mp4. ffmpeg now
+runs in its own memory-capped scope, writes into tmpfs, and only a finished file is moved into place.
 
 `--report` writes reports/robot-collision-<date>.html: the dispatcher's handoff (docs/handoff-<date>.md)
 on top, then the landing page's content, every link pointing into ../site/ (the site is built first).
@@ -60,6 +63,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -71,7 +75,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 MEDIA = SITE / "media"
-RAW = Path("/dev/shm/robot_collision_site_raw")  # tmpfs: record_media.py's raw PNGs + webm, and this build's cache
+RAW = Path("/dev/shm/robot_collision_site_raw")  # tmpfs: this build's cache of computed evidence
+MEDIA_RAW = Path("/dev/shm/robot_collision_media_v3")  # tmpfs: record_media.py's raw PNGs, webm and steps.json
+ENC = MEDIA_RAW / "enc"  # tmpfs: finished encodes wait here until they move into site/media/
 DATE = "2026-11-23"  # the dated evidence files' date (and the report's)
 ORACLE = ROOT / "docs" / f"oracle-{DATE}.json"
 HANDOFF = ROOT / "docs" / f"handoff-{DATE}.md"
@@ -79,7 +85,10 @@ README = ROOT / "README.md"
 REPORT = ROOT / "reports" / f"robot-collision-{DATE}.html"
 PYTHON = ROOT / ".venv" / "bin" / "python"
 HOST = ("nice", "-n", "10", "taskset", "-c", "2-5,16,17")  # the host's rule for every heavy child process
-HERO_MAX_S = 18.0  # WHY: the brief's 8-20 s hero; the raw take is sped up only as much as needed
+# WHY a scope for ffmpeg: a memory-starved host; an encode that grows past this is killed alone, never the desktop
+SCOPE = ("systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=2500M", "-p", "MemorySwapMax=0", "-p", "OOMPolicy=continue", "--")
+BAM_FB = ROOT / "docs" / f"bam_fb-{DATE}.json"  # the BAM FB closed-chain evidence (docs/bam_fb-<date>.py)
+HERO_MAX_S = 19.5  # WHY: the brief's 8-20 s hero; the raw take is sped up only as much as needed
 RULE_COMMIT = "b7bb3aa"  # moving links of two robots left to runtime (Zach, 2026-11-23)
 ZACH_RUNTIME = ("We are not interested in two arm to arm collision ... we would do that kinda like during runtime "
                 "after planning both arms ... any kinda like grounded links we should check against, but not things "
@@ -95,12 +104,22 @@ print(result.counts(), "|", len(acm.checked_pairs()), "checked |", acm.reason("p
 INSTALL = ('pip install "robot-msgs @ git+https://github.com/zacharyyamaoka/robot_msgs"\n'
            'pip install "robot-collision[urdf] @ git+https://github.com/zacharyyamaoka/robot_collision"')
 LOCAL_VIEW = "uv run --project /home/bam/robot_collision --extra viz python -m robot_collision view"
-STILLS = {  # raw name -> what it shows; the captions' details come from steps.json
-    "05-panda-finger": "panda",
-    "06-panda-never": "never",
-    "07-planar-scene": "planar",
+STILLS = {  # raw name (record_media.py's shot) -> its step in steps.json: the caption's pair, verdict and pose
+    "05-panda-finger": "panda-finger",
+    "06-panda-never": "panda-never",
+    "07-planar-scene": "planar-scene",
     "08-narrow-900": "narrow",
+    "09-ur-evidence": "ur-evidence",
+    "10-ur-legend": "ur-legend",
+    "11-bamfb-closed": "bamfb-closed",
+    "12-bamfb-open-tree": "bamfb-open",
+    "13-bamfb-c1-closed": "bamfb-c1-closed",
+    "14-bamfb-c1-open-tree": "bamfb-c1-open",
 }
+BAM_PAIRS = (  # (closed still, its step, open-tree still, its step): one pair each, before and after the loop closes
+    ("11-bamfb-closed", "bamfb-closed", "12-bamfb-open-tree", "bamfb-open"),
+    ("13-bamfb-c1-closed", "bamfb-c1-closed", "14-bamfb-c1-open-tree", "bamfb-c1-open"),
+)
 WORLDS: tuple[str, ...] = ()  # the shipped example worlds by pair count, fewest first; set by build() from the computed data
 TITLES = {"planar_arm": "Planar arm", "planar_arm_scene": "Planar arm + scene", "ur5": "UR5", "panda": "Franka Panda",
           "two_planar_arms": "Two planar arms and a far third", "ur_cell": "Two UR5s over a conveyor",
@@ -131,31 +150,44 @@ def code_sha() -> str:
 # ── media ─────────────────────────────────────────────────────────────────────────────────────
 
 
-def ffmpeg(*args: str, out: Path) -> None:
-    """Run ffmpeg into a temp file beside `out`, then rename: a killed encode never leaves a broken file."""
-    tmp = out.with_name(f"{out.stem}.part{out.suffix}")
+def place(tmp: Path, out: Path) -> None:
+    """Move a finished file from tmpfs into site/media/: copied beside `out`, then renamed (atomic on one disk)."""
+    part = out.with_name(f"{out.stem}.part{out.suffix}")
     try:
-        sh(*HOST, "ffmpeg", "-y", "-loglevel", "error", *args, str(tmp))
-        os.replace(tmp, out)
+        shutil.copyfile(tmp, part)
+        os.replace(part, out)
     finally:
+        part.unlink(missing_ok=True)
         tmp.unlink(missing_ok=True)
+
+
+def ffmpeg(*args: str, out: Path) -> None:
+    """Run ffmpeg inside its own memory-capped scope, into tmpfs; only a finished file moves into site/media/.
+    WHY (2026-11-23): the host's memory guard killed an encode mid-write and left a corrupt hero.mp4."""
+    ENC.mkdir(parents=True, exist_ok=True)
+    tmp = ENC / out.name
+    tmp.unlink(missing_ok=True)
+    sh(*SCOPE, *HOST, "ffmpeg", "-y", "-loglevel", "error", *args, str(tmp))
+    if not tmp.exists() or tmp.stat().st_size == 0:
+        raise SystemExit(f"ffmpeg wrote no {tmp}")
+    place(tmp, out)
 
 
 def encode_media() -> None:
     """site/media/ from record_media.py's raw recording in tmpfs. Only with --encode-media, or when
     site/media/hero.mp4 is missing; a plain build never writes site/media/."""
-    steps_raw = RAW / "steps.json"
-    if not ((RAW / "hero.webm").exists() and steps_raw.exists()):
-        print(f"encode: no raw recording in {RAW} (run site/record_media.py); site/media/ left as it is", file=sys.stderr)
+    steps_raw = MEDIA_RAW / "steps.json"
+    if not ((MEDIA_RAW / "hero.webm").exists() and steps_raw.exists()):
+        print(f"encode: no raw recording in {MEDIA_RAW} (run site/record_media.py); site/media/ left as it is", file=sys.stderr)
         return
     from PIL import Image
 
     MEDIA.mkdir(parents=True, exist_ok=True)
     steps = json.loads(steps_raw.read_text())
-    times = {s["step"]: s["t"] for s in steps if "t" in s and "step" in s}
+    times = {s["step"]: s["t"] for s in steps if "t" in s and "step" in s and s.get("phase", "hero") == "hero"}
     start, end = times["start"], times["end"] + 0.4
     speed = max(1.0, (end - start) / HERO_MAX_S)
-    ffmpeg("-ss", f"{start}", "-to", f"{end}", "-i", str(RAW / "hero.webm"), "-vf", f"setpts=PTS/{speed:.4f},scale=1280:-2",
+    ffmpeg("-ss", f"{start}", "-to", f"{end}", "-i", str(MEDIA_RAW / "hero.webm"), "-vf", f"setpts=PTS/{speed:.4f},scale=1280:-2",
            "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "28", "-preset", "slow", "-movflags", "+faststart",
            out=MEDIA / "hero.mp4")
     poster_t = max(0.0, (times.get("02-pair-witness", start + 4) - start) / speed - 0.2)
@@ -163,16 +195,17 @@ def encode_media() -> None:
     ffmpeg("-i", str(MEDIA / "hero.mp4"), "-vf", "fps=6,scale=640:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=80[p];"
            "[b][p]paletteuse=dither=bayer:bayer_scale=4", out=MEDIA / "hero.gif")
     for raw in STILLS:
-        png = RAW / f"{raw}.png"
+        png = MEDIA_RAW / f"{raw}.png"
         if png.exists():
             img = Image.open(png).convert("RGB")
             if img.width > 1200:
                 img = img.resize((1200, round(img.height * 1200 / img.width)), Image.LANCZOS)
-            tmp = MEDIA / f"{raw}.part.jpg"
+            ENC.mkdir(parents=True, exist_ok=True)
+            tmp = ENC / f"{raw}.jpg"
             img.save(tmp, quality=82, optimize=True, progressive=True)
-            os.replace(tmp, MEDIA / f"{raw}.jpg")
+            place(tmp, MEDIA / f"{raw}.jpg")
     meta = {"steps": steps, "speed": speed, "raw_seconds": end - start,
-            "recorded": dt.datetime.fromtimestamp((RAW / "hero.webm").stat().st_mtime).isoformat(timespec="minutes")}
+            "recorded": dt.datetime.fromtimestamp((MEDIA_RAW / "hero.webm").stat().st_mtime).isoformat(timespec="minutes")}
     (MEDIA / "steps.json").write_text(json.dumps(meta, indent=1))
 
 
@@ -198,11 +231,12 @@ def media_meta() -> dict:
     return meta
 
 
-def was_note(meta: dict, cell: dict, what: str = "the forearm pair it clicks") -> str:
-    """What the recording no longer shows truthfully, or ""."""
+def was_note(meta: dict, cell: dict) -> str:
+    """What the recording no longer shows truthfully, or "" (a guard: it says so if the viewer or the
+    two-robot rule changes after the media were recorded)."""
     changed = []
     if meta.get("before_rule"):
-        changed.append(f"the two-robot rule changed (<code>{RULE_COMMIT}</code>): {what} is now left to runtime, not sampled")
+        changed.append(f"the two-robot rule changed (<code>{RULE_COMMIT}</code>)")
     if meta.get("viewer_since"):
         changed.append("the viewer itself changed (" + ", ".join(f"<code>{esc(c)}</code>" for c in meta["viewer_since"]) + ")")
     if not changed:
@@ -510,6 +544,47 @@ def figure(M: str, name: str, caption: str, cls: str = "shot") -> str:
 
 def step(meta: dict, name: str) -> dict:
     return next((s for s in meta.get("steps", []) if s.get("step") == name), {})
+
+
+def pair_of(meta: dict, name: str, default: tuple[str, str]) -> tuple[str, str]:
+    """The pair a recorded step selected (record_media.py writes it), else the default."""
+    pair = step(meta, name).get("pair")
+    return (pair[0], pair[1]) if pair and len(pair) == 2 else default
+
+
+def verdict_in(meta: dict, name: str) -> str:
+    """The verdict the viewer printed for a step's selection ("■ a × ■ b — Checked (…)"), or ""."""
+    for line in step(meta, name).get("detail") or []:
+        m = re.search(r"— (Checked|Never|Adjacent|Default|Always)\b", line)
+        if m:
+            return m.group(1)
+    return ""
+
+
+def witness(meta: dict, name: str) -> str:
+    """Where the viewer posed a step's selection, in words, from its STATE line (pose, sample, note)."""
+    st = step(meta, name).get("state") or {}
+    note, sample = st.get("pose_note") or "", st.get("sample")
+    m = re.search(r"closest approach, ([\d.,]+) mm", note)
+    if m and sample is not None:
+        return f"posed where it came closest: <b>{esc(m.group(1))} mm</b> apart, at sample {sample:,}"
+    if "first touching sample" in note and sample is not None:
+        return f"posed at its first touching sample, <b>{sample:,}</b>"
+    if "runtime" in note:
+        return "shown at the default pose (left to runtime, so no sample is its witness)"
+    if st.get("pose") == "default":
+        if "(Adjacent)" in note:
+            return "shown at the default pose (joined by a joint, so never sampled)"
+        if "(Default)" in note:
+            return "shown at the default pose, where they already touch (so never sampled)"
+        return "shown at the default pose"
+    return esc(note)
+
+
+def summary_in(meta: dict, name: str) -> str:
+    """The viewer's own "ACM: n of m pairs checked" line for a step, or ""."""
+    lines = step(meta, name).get("summary") or []
+    return next((ln for ln in lines if ln.startswith("ACM:")), "")
 
 
 def list_breaks(text: str) -> str:
@@ -969,7 +1044,7 @@ SIDEBAR = [
                       ("how-it-works.html#stock", "Stock parts and prior art"), ("examples.html", "Examples")]),
     ("Does it work?", [("evaluation.html#bench", "Benchmark"), ("evaluation.html#fast-equals-brute", "Fast == brute"),
                        ("evaluation.html#moveit", "vs MoveIt"), ("evaluation.html#sampling", "Sampling"),
-                       ("evaluation.html#limits", "Limits")]),
+                       ("evaluation.html#linkages", "Linkages"), ("evaluation.html#limits", "Limits")]),
 ]
 
 
@@ -1014,18 +1089,22 @@ var m=document.querySelector('.side-menu');if(m&&matchMedia('(max-width:960px)')
 
 
 def hero_video(M: str, meta: dict, ctx: dict) -> tuple[str, str]:
-    """The hero video and its caption (the caption says when the recording predates the current rule)."""
+    """The hero video and its caption: each clicked pair with the verdict and pose the viewer showed."""
     if not (MEDIA / "hero.mp4").exists():
         return "", ""
     speed, dur = meta.get("speed", 1.0), meta.get("duration")
-    pair = step(meta, "pair")
+    pa, pb = pair_of(meta, "pair", ("left_forearm_link", "left_bin"))
+    ra, rb = pair_of(meta, "runtime", ("left_forearm_link", "right_forearm_link"))
+    row = step(meta, "row").get("body") or "left_upper_arm_link"
     video = (f'<video autoplay muted loop playsinline controls preload="auto" poster="{M}hero-poster.jpg">'
              f'<source src="{M}hero.mp4" type="video/mp4"><img src="{M}hero.gif" alt="the viewer, recorded"></video>')
     caption = (f"Recorded from the running viewer (<code>python -m robot_collision view ur_cell</code>; headless Chrome, real clicks"
-               f"{f', {speed:.2f}× speed' if speed > 1.001 else ''}{f', {dur:.0f} s' if dur else ''}): the two-UR cell and its matrix → "
-               f"a click on <b>left_forearm_link × right_forearm_link</b> poses the world at its first touching sample"
-               f"{' ({:,})'.format(pair['sample']) if pair.get('sample') is not None else ''} → a wrist's row, every partner in its verdict "
-               f"colour → the box each body swept over 10,000 samples. <a href=\"{M}hero.gif\">GIF</a>")
+               f"{f', {speed:.2f}× speed' if speed > 1.001 else ''}{f', {dur:.0f} s' if dur else ''}): the two-UR cell, its matrix in a "
+               f"floating window → <b>{esc(pa)} × {esc(pb)}</b>, {esc(verdict_in(meta, 'pair') or 'Checked')} and sampled (the bin never "
+               f"moves), {witness(meta, 'pair')} → <b>{esc(ra)} × {esc(rb)}</b>, hatched: {esc(verdict_in(meta, 'runtime') or 'Checked')} but "
+               f"left to runtime (two robots' moving links), so no sample is its witness and it is shown at the default pose → the "
+               f"<code>{esc(row)}</code> row, every partner in its verdict colour "
+               f"→ the window dragged by its grip bar → the box each body swept over {ctx['bench']['samples']:,} samples. <a href=\"{M}hero.gif\">GIF</a>")
     note = was_note(meta, ctx["data"]["worlds"]["ur_cell"])
     if note:
         caption += f'<span class="was">{note}</span>'
@@ -1172,16 +1251,17 @@ def how_page(ctx: dict, P: str) -> str:
     defaults = "; ".join(f"<code>{esc(a)}</code> × <code>{esc(b)}</code>" for a, b in w["default_pairs"])
     adj = {n: data["worlds"][n]["counts"]["Adjacent"] for n in WORLDS}
     swept_t = None
-    t_swept, t_start = step(meta, "04-swept-all").get("t"), step(meta, "start").get("t")
+    t_swept, t_start = step(meta, "06-swept-all").get("t"), step(meta, "start").get("t")
     if t_swept is not None and t_start is not None:
-        swept_t = (t_swept - t_start) / meta.get("speed", 1.0) + 0.6
+        swept_t = max(0.0, (t_swept - t_start) / meta.get("speed", 1.0) - 0.3)
     swept_fig = ""
     if swept_t is not None and (MEDIA / "hero.mp4").exists():
-        was = " " + was_note(meta, w, "the arm × arm pairs it shows are") if was_note(meta, w) else ""
+        was = " " + was_note(meta, w) if was_note(meta, w) else ""
+        boxes = (step(meta, "swept-all").get("state") or {}).get("swept_boxes")
         swept_fig = (f'<figure class="shot wide"><video muted playsinline controls preload="auto" src="{M}hero.mp4#t={swept_t:.1f}">'
-                     f'</video><figcaption><b>Swept boxes → All</b> in the viewer, on the two-UR cell: one wireframe box per body, '
-                     f'each the union of its {bench["samples"]:,} per-sample boxes (a frame from the end of the hero recording; press play '
-                     f'to run it from there).{was}</figcaption></figure>')
+                     f'</video><figcaption><b>Swept boxes → All</b> in the viewer, on the two-UR cell: one wireframe box per body'
+                     f'{f" ({boxes} drawn)" if boxes else ""}, each the union of its {bench["samples"]:,} per-sample boxes (a frame from '
+                     f'the end of the hero recording; press play to run it from there).{was}</figcaption></figure>')
     moved_n = len(cross["moved"])
     runtime_n = cross["runtime_pairs"]
     eps_mm = fast_mod.EPS * 1000
@@ -1208,7 +1288,7 @@ cell, as <code>robot_collision.urdf</code> builds it:</p>
 {code(inspect.getsource(urdf_mod.ur_cell))}
 <p class="note">{w['bodies']} bodies in {len(w['groups'])} groups ({esc(groups)}), {w['dof']} joints, {w['pairs']} pairs
 (every two bodies with collision geometry).</p>
-{closed_chains(data, P)}
+{closed_chains(data, P, meta)}
 
 <h2 id="adjacent"><span class="n">2</span>Adjacent</h2>
 <p>MoveIt setup assistant's rule (<code>computeConnectionGraph</code>): one edge per joint, fixed joints too; a link without collision
@@ -1319,18 +1399,65 @@ left in place as donor code.</p>
     return doc_page(P, "how-it-works.html", article)
 
 
-def closed_chains(data: dict, P: str) -> str:
+def bam_fb_evidence() -> dict:
+    """docs/bam_fb-<date>.json (docs/bam_fb-<date>.py), or {} where it is missing."""
+    return json.loads(BAM_FB.read_text()) if BAM_FB.exists() else {}
+
+
+def acm_line(meta: dict, name: str) -> tuple[int, int] | None:
+    """(checked, pairs) from the viewer's own "ACM: n of m pairs checked" line for a recorded step."""
+    m = re.search(r"ACM: (\d+) of (\d+) pairs checked", summary_in(meta, name))
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def bam_fb_figures(M: str, meta: dict, why: bool = True) -> str:
+    """The BAM FB before/after: each pair in the URDF's open tree and in the closed linkage, as the viewer shows them.
+    Captions read the viewer's own STATE and evidence lines (record_media.py) and docs/bam_fb-<date>.json."""
+    ev = bam_fb_evidence()
+    n = ev.get("samples", 10_000)
+    counts = lambda acm: f"; {acm[0]} of {acm[1]} pairs checked" if acm else ""  # noqa: E731
+    out = []
+    for closed_img, closed_step, open_img, open_step in BAM_PAIRS:
+        if not ((MEDIA / f"{closed_img}.jpg").exists() and (MEDIA / f"{open_img}.jpg").exists() and step(meta, closed_step)):
+            continue
+        a, b = pair_of(meta, closed_step, ("", ""))
+        row = next((r for r in ev.get("open_vs_closed", []) if set(r["pair"]) == {a, b}), {})
+        touched = (f"; {row['open_tree_contacts_all_samples']:,} of its {n:,} samples touch" if "open_tree_contacts_all_samples" in row else "")
+        closed_touch = (f"; {row['closed_contacts_all_samples']:,} of {n:,} closed samples touch" if "closed_contacts_all_samples" in row else "")
+        before = figure(M, f"{open_img}.jpg",
+                        f"<b>Before: the URDF as a tree</b> (<code>bam_fb_open_tree</code>, what MoveIt samples{counts(acm_line(meta, open_step))}). "
+                        f"<code>{esc(a)} × {esc(b)}</code> is <b>{esc(verdict_in(meta, open_step) or row.get('open_tree', ''))}</b>, "
+                        f"{witness(meta, open_step)}{touched}.")
+        after = figure(M, f"{closed_img}.jpg",
+                       f"<b>After: closed by its five-bar maths</b> (<code>bam_fb</code>, six motors{counts(acm_line(meta, closed_step))}). "
+                       f"The same pair is <b>{esc(verdict_in(meta, closed_step) or row.get('closed', ''))}</b>, "
+                       f"{witness(meta, closed_step)}{closed_touch}.")
+        note = f'<p class="note">{esc(row["why"])} (<code>docs/bam_fb-{DATE}.json</code>)</p>' if why and row.get("why") else ""
+        out.append(f'<div class="grid2">{before}{after}</div>{note}')
+    return "".join(out)
+
+
+def closed_chains(data: dict, P: str, meta: dict) -> str:
     """The closed-chain section of "World in": the four-bar closed vs as an open tree, from this build's analyses."""
     from robot_collision import loops
 
     lp = data.get("loops")
     if not lp:
         return ""
-    meta = lp["meta"]
+    cmeta = lp["meta"]
+    local = ", ".join(f"<code>{esc(n)}</code>" for n in data.get("local_only", []))
+    figs = bam_fb_figures(P + "media/", meta)
+    bam_txt = (f'<h4 id="bam-fb">The BAM FB arm, in the viewer</h4><p>Where bam_ws is installed, the BAM FB arm is closed the same way '
+               f'(<code>bam_fb</code>: its five-bar maths as <code>expand</code>, the coupler pin as the closure; <code>bam_fb_open_tree</code> '
+               f'is its URDF left as a tree). The package does not ship those '
+               f'worlds, so their matrices are not on these pages; the viewer runs them there. Before and after, as the viewer shows them:</p>{figs}'
+               f'<p class="note">More on the BAM FB evidence: <a href="{P}evaluation.html#linkages">Does it work? → Linkages</a>.</p>'
+               if local and figs else
+               f'<p class="note">Where bam_ws is installed, the BAM FB arm is closed the same way ({local}); the package does not ship '
+               f'those worlds.</p>' if local else "")
     rows = "".join(f"<tr><td><code>{esc(d['a'])}</code> × <code>{esc(d['b'])}</code></td><td><b>{esc(d['closed'])}</b></td>"
                    f"<td>{esc(d['tree'])}</td></tr>" for d in lp["differ"])
-    probe = meta.get("acceptance_probe", {})
-    local = ", ".join(f"<code>{esc(n)}</code>" for n in data.get("local_only", []))
+    probe = cmeta.get("acceptance_probe", {})
     return f"""
 <h3 id="closed-chains">Closed chains: linkages and parallel robots</h3>
 <p>A URDF is a tree, so a five-bar or a delta is written with each loop cut open and its passive joints free. Sampled as a tree, the
@@ -1341,32 +1468,39 @@ joints only</b>: FK at the closed configuration (a configuration that cannot clo
 only poses that close within every passive joint's limits, a default pose the linkage can take, and the cut joint's bodies Adjacent.
 A closed World judges one assembly mode; another branch is a second World.</p>
 <p>The synthetic four-bar (<code>four_bar</code>, a crank-rocker of boxes) closed by its analytic loop closure has {lp['closed_dof']}
-actuated joint (the passive ones: {', '.join(f'<code>{esc(j)}</code>' for j in meta.get('passive', []))}); as an open tree
+actuated joint (the passive ones: {', '.join(f'<code>{esc(j)}</code>' for j in cmeta.get('passive', []))}); as an open tree
 (<code>four_bar_open_tree</code>) it has {lp['tree_dof']} free joints. At {probe.get('draws', 0):,} probe draws,
 {probe.get('acceptance', 0) * 100:.0f} % close within limits. Of its {lp['pairs']} pairs, the open tree gets {len(lp['differ'])} different:</p>
 <div class="scroll"><table class="t"><tr><th>Pair</th><th>Closed (its loop closure)</th><th>Open tree (what MoveIt samples)</th></tr>{rows}</table></div>
 <p class="note"><code>tests/test_loops.py</code> checks the closed four-bar against an independent truth computed without FK or coal
-(<a href="{P}evaluation.html#fast-equals-brute">it ran during this build</a>). {f'Where bam_ws is installed, the BAM FB arm is closed the same way ({local}); those worlds are not on this page because the package does not ship them.' if local else ''}
-Tolerance {meta.get('tolerance_m', loops.CLOSURE_TOLERANCE) * 1e6:.0f} µm; default pose: {esc(meta.get('default_q_source', ''))}.</p>"""
+(<a href="{P}evaluation.html#fast-equals-brute">it ran during this build</a>). Tolerance {cmeta.get('tolerance_m', loops.CLOSURE_TOLERANCE) * 1e6:.0f} µm;
+default pose: {esc(cmeta.get('default_q_source', ''))}.</p>
+{bam_txt}"""
 
 
 def examples_page(ctx: dict, P: str) -> str:
     bench, oracle, data, meta = ctx["bench"], ctx["oracle"], ctx["data"], ctx["meta"]
     M = P + "media/"
-    never_step = step(meta, "panda-never")
-    planar_pair = step(meta, "planar-scene").get("pair") or ["arm_link2", "post"]
-    never_detail = (never_step.get("detail") or [""])[0]
+    pl = pair_of(meta, "planar-scene", ("arm_link2", "post"))
+    pf = pair_of(meta, "panda-finger", ("panda_link5", "panda_leftfinger"))
+    pn = pair_of(meta, "panda-never", ("panda_link2", "panda_link4"))
+    ha = pair_of(meta, "pair", ("left_forearm_link", "left_bin"))
     note = was_note(meta, data["worlds"]["ur_cell"])
     was = f" {note}" if note else ""
     stills = {
-        "planar_arm_scene": [figure(M, "07-planar-scene.jpg", f"The viewer on <code>planar_arm_scene</code>: <code>{esc(planar_pair[0])} × "
-                                                             f"{esc(planar_pair[1])}</code> at its first touching sample.")],
-        "panda": [figure(M, "05-panda-finger.jpg", "<b>Geometry → Both</b>, the finger pair <code>panda_link5 × panda_leftfinger</code> "
-                                                  "(Checked) at its first touching sample: the finger's boxes inside the link-5 mesh."),
-                  figure(M, "06-panda-never.jpg", f"A Never pair, <code>panda_link2 × panda_link4</code>, posed where it came closest: "
-                                                 f"{esc(never_detail) or 'its closest approach'}.")],
-        "ur_cell": [figure(M, "hero-poster.jpg", "<code>left_forearm_link × right_forearm_link</code> at a touching sample, from the hero "
-                                                 "recording." + was)],
+        "planar_arm_scene": [figure(M, "07-planar-scene.jpg", f"The viewer on <code>planar_arm_scene</code>: <code>{esc(pl[0])} × "
+                                                             f"{esc(pl[1])}</code>, {esc(verdict_in(meta, 'planar-scene') or 'Checked')}, "
+                                                             f"{witness(meta, 'planar-scene')}.")],
+        "panda": [figure(M, "05-panda-finger.jpg", f"<b>Geometry → Both</b>, the finger pair <code>{esc(pf[0])} × {esc(pf[1])}</code> "
+                                                  f"({esc(verdict_in(meta, 'panda-finger') or 'Checked')}), {witness(meta, 'panda-finger')}: "
+                                                  "the finger's boxes inside the link-5 mesh."),
+                  figure(M, "06-panda-never.jpg", f"A {esc(verdict_in(meta, 'panda-never') or 'Never')} pair, <code>{esc(pn[0])} × "
+                                                 f"{esc(pn[1])}</code>, {witness(meta, 'panda-never')}.")],
+        "ur_cell": [figure(M, "hero-poster.jpg", f"<code>{esc(ha[0])} × {esc(ha[1])}</code>, {esc(verdict_in(meta, 'pair') or 'Checked')} "
+                                                 f"and sampled (the bin never moves), {witness(meta, 'pair')}; a frame of the hero "
+                                                 "recording, the matrix in its floating window." + was),
+                    figure(M, "09-ur-evidence.jpg", f"The same pair in the window's <b>Evidence</b> tab: "
+                                                    f"{esc(' '.join(ln for ln in step(meta, 'ur-evidence').get('detail', []) if ln.startswith('Exact')))}")],
     }
     moveit = {"panda": f"{oracle['panda']['agree_allowed']}/{oracle['panda']['pairs']} pairs agree with MoveIt's <code>panda.srdf</code>",
               "ur5": f"{oracle['ur5']['agree_allowed']}/{oracle['ur5']['pairs_both_name']} pairs agree with the hand-written <code>ur5.srdf</code>"}
@@ -1413,9 +1547,12 @@ def docs_page(ctx: dict, P: str) -> str:
 
     # WHY the module docstring, not README's section: it is kept with the viewer's code (the layout changed on 6ba2829)
     viewer_md = (viewer_mod.__doc__ or "").split("\n", 1)[1]
-    note = was_note(meta, data["worlds"]["ur_cell"], "the forearm pair it shows")
-    narrow_was = f" {note}" if note else ""
+    note = was_note(meta, data["worlds"]["ur_cell"])
     newer = f" The stills: {note}" if note else ""
+    ha = pair_of(meta, "pair", ("left_forearm_link", "left_bin"))
+    nar = step(meta, "narrow")
+    nar_fit = (f" (page {nar['scroll_width']} px wide in a {nar['inner_width']} px window: no sideways scroll)"
+               if nar.get("scroll_width") and nar.get("inner_width") and nar["scroll_width"] <= nar["inner_width"] else "")
     helps = "".join(f'<h3 id="cli-{sub}"><code>{sub}</code></h3>{term(f"python -m robot_collision {sub} --help", cli["help"][sub])}'
                     for sub in ("acm", "view", "bench", "examples"))
     article = f"""
@@ -1460,14 +1597,66 @@ runtime (Checked, never sampled); <code>cross_robot="sampled"</code> is MoveIt's
 <p class="note">From <code>robot_collision/viewer.py</code>'s docstring at <code>{esc(ctx['sha'])}</code>.</p>
 <p>From a checkout today: <code>{esc(LOCAL_VIEW)} ur_cell</code>. It prints a URL; open it in a browser.</p>
 <div class="grid2">
-{figure(M, "05-panda-finger.jpg", "Panda, <b>Geometry → Both</b>, a finger pair at its first touching sample.")}
-{figure(M, "06-panda-never.jpg", "A Never pair posed at its closest approach, with the distance in mm.")}
-{figure(M, "07-planar-scene.jpg", "The planar arm scene: an arm, its table, a post it can hit and a far crate.")}
-{figure(M, "08-narrow-900.jpg", "The viewer at 900 px wide: the matrix scales with the panel, labels keep a middle ellipsis." + narrow_was, cls="shot narrow")}
+{figure(M, "09-ur-evidence.jpg", f"The floating window's <b>Evidence</b> tab, on <code>{esc(ha[0])} × {esc(ha[1])}</code>: its verdict, how the fast "
+                                 f"method settled it, the exact count over all samples and the pose shown, {witness(meta, 'ur-evidence')}.")}
+{figure(M, "10-ur-legend.jpg", "The <b>Legend</b> tab: each verdict's colour, meaning and count on this world, the hatch for pairs left to "
+                               "runtime, the amber ring and the dot; then what a click does.")}
+{figure(M, "05-panda-finger.jpg", f"Panda, <b>Geometry → Both</b>: a finger pair, {witness(meta, 'panda-finger')}.")}
+{figure(M, "06-panda-never.jpg", f"A Never pair, {witness(meta, 'panda-never')}.")}
+{figure(M, "07-planar-scene.jpg", f"<code>planar_arm_scene</code>: the arm against the post it can hit, {witness(meta, 'planar-scene')}.")}
+{figure(M, "08-narrow-900.jpg", f"<code>--matrix docked</code> at 900 px: the matrix inside the control panel, its cells "
+                                f"scaled to the panel's width{nar_fit}.", cls="shot narrow")}
 </div>
 <p class="note">The hero recording as a GIF: <a href="{M}hero.gif">hero.gif</a>.{newer}</p>
 """
     return doc_page(P, "docs.html", article)
+
+
+def linkages_section(data: dict, meta: dict, P: str) -> str:
+    """Does it work? for linkages: the four-bar against its independent truth (tests/test_loops.py, run in this build)
+    and the BAM FB arm's dated evidence (docs/bam_fb-<date>.json), with the viewer's before/after."""
+    lp = data.get("loops")
+    ev = bam_fb_evidence()
+    if not lp and not ev:
+        return ""
+    loops_cases = [c for c in data["ruler"]["cases"] if c["file"] == "tests/test_loops.py"]
+    ok = sum(c["outcome"] == "passed" for c in loops_cases)
+    items = []
+    if lp:
+        items.append(f"<li><b>The four-bar</b> (<code>four_bar</code>): <code>tests/test_loops.py</code> holds its verdicts to an "
+                     f"independent truth computed without FK or coal; in this build <b>{ok} of {len(loops_cases)}</b> of its tests passed. "
+                     f"Sampled as an open tree, the same URDF gets {len(lp['differ'])} of its {lp['pairs']} pairs wrong "
+                     f"(<a href=\"{P}how-it-works.html#closed-chains\">the table</a>).</li>")
+    figs = ""
+    if ev:
+        pin = ev["oracles"]["pinocchio"]
+        vc = ev["verdict_counts"]
+        n = ev["samples"]
+        fmt = lambda c: " · ".join(f"{v} {c[v]}" for v in ("Checked", "Never", "Adjacent", "Default", "Always"))  # noqa: E731
+        same = ev.get("identical_fast_brute", {})
+        items.append(
+            f"<li><b>The BAM FB arm</b> (<code>docs/bam_fb-{DATE}.json</code>, where bam_ws is installed): the coupler pin closes to "
+            f"<b>{pin['pin_gap_in_plane_m']['max'] * 1e9:.0f} nm</b> in the plane at worst over {pin['configurations']:,} configurations, "
+            f"checked against {esc(pin['oracle'].split(' (')[0])}; the end effector agrees with it to {pin['ee_link_vs_ours']['position_m']:.0e} m. "
+            f"{ev['sampler']['analysis_10000']['acceptance'] * 100:.0f} % of uniform motor draws close within the passive joints' limits. "
+            f"Fast == brute on the closed world and on the open tree: {'yes, both' if same.get('closed') and same.get('open_tree') else '<b class=bad>NO</b>'}.</li>")
+        rows = "".join(
+            f"<tr><td><code>{esc(r['pair'][0])}</code> × <code>{esc(r['pair'][1])}</code></td>"
+            f"<td>{esc(r['open_tree'])} ({r['open_tree_contacts_all_samples']:,} of {n:,} touch)</td>"
+            f"<td><b>{esc(r['closed'])}</b> ({r['closed_contacts_all_samples']:,} of {n:,} touch)</td><td>{esc(r['why'])}</td></tr>"
+            for r in ev.get("open_vs_closed", []))
+        live = acm_line(meta, BAM_PAIRS[0][1])
+        fresh = ""
+        if live:
+            agree = live == (vc["closed"]["Checked"], sum(vc["closed"].values()))
+            fresh = (f'<p class="note">The viewer, recording the stills below from today\'s code, printed "{live[0]} of {live[1]} pairs '
+                     f'checked" for the closed arm: {"the same as" if agree else "<b class=bad>NOT</b> the same as"} the evidence file.</p>')
+        figs = (f'<div class="scroll"><table class="t"><tr><th>Pair</th><th>Open tree (what MoveIt samples)</th><th>Closed</th><th>Why</th></tr>'
+                f'{rows}</table></div><p class="note">Every pair, open tree: {fmt(vc["open_tree"])}; closed: {fmt(vc["closed"])} '
+                f'({n:,} samples, seed {ev["seed"]}).</p>{fresh}{bam_fb_figures(P + "media/", meta, why=False)}')
+    return (f'<h2 id="linkages">Linkages</h2><p>Does closing the loop change the matrix, and is the closed linkage the real one? A URDF '
+            f'writes a five-bar or a delta as a tree, so the answer is held against things computed another way:</p>'
+            f'<ul>{"".join(items)}</ul>{figs}')
 
 
 def evaluation_page(ctx: dict, P: str) -> str:
@@ -1503,8 +1692,8 @@ def evaluation_page(ctx: dict, P: str) -> str:
     cell_w = data["worlds"]["ur_cell"]
     article = f"""
 <h1>Does it work?</h1>
-<p class="lede">Three questions, each answered by evidence this build runs or reads: is fast the same as brute, and faster? Does it agree
-with MoveIt's own files? Are {bench['samples']:,} samples enough? Then what it does not do.</p>
+<p class="lede">Four questions, each answered by evidence this build runs or reads: is fast the same as brute, and faster? Does it agree
+with MoveIt's own files? Are {bench['samples']:,} samples enough? Is a closed linkage judged as the real one? Then what it does not do.</p>
 
 <h2 id="bench">Benchmark</h2>
 <p>Brute vs fast on every example world at {bench['samples']:,} samples, seed {bench['seed']}, measured while this page was built
@@ -1543,6 +1732,8 @@ verdicts move (<code>docs/bench.py</code>'s measure, run during this build, with
 worlds. Under MoveIt's rule it moves {len(cross['moved'])} on the cell, all arm × arm: the reason those pairs are
 <a href="{P}how-it-works.html#two-robots">left to runtime</a>, where the discovery curve is.</p>
 
+{linkages_section(data, ctx['meta'], P)}
+
 <h2 id="limits">Limits</h2>
 <ul class="limits">
 <li><b>Arm against arm is not pre-cleared.</b> By design, the {cross['runtime_pairs']} pairs of the two arms' moving links in the cell are
@@ -1575,10 +1766,10 @@ def report_handoff() -> str:
 
 PAGES = {  # file -> (nav key, title, description, evidence named in the footer)
     "index.html": ("", "robot_collision", "A robot description in, a valid MoveIt-style Allowed Collision Matrix out: fast, proved equal to brute force, with a viewer that shows why each pair got its verdict.", [f"docs/oracle-{DATE}.json"]),
-    "how-it-works.html": ("how", "How it works · robot_collision", "Every step from a robot description to an Allowed Collision Matrix, with figures computed from the code.", []),
+    "how-it-works.html": ("how", "How it works · robot_collision", "Every step from a robot description to an Allowed Collision Matrix, with figures computed from the code.", [f"docs/bam_fb-{DATE}.json"]),
     "examples.html": ("examples", "Examples · robot_collision", "Six example worlds, each with its collision matrix, counts and viewer command.", [f"docs/oracle-{DATE}.json"]),
     "docs.html": ("docs", "Docs · robot_collision", "Install, the Python API, the command line, the ACM type and the viewer.", []),
-    "evaluation.html": ("evaluation", "Does it work? · robot_collision", "Benchmark, fast == brute, agreement with MoveIt's own SRDFs, sampling sufficiency and limits.", [f"docs/oracle-{DATE}.json"]),
+    "evaluation.html": ("evaluation", "Does it work? · robot_collision", "Benchmark, fast == brute, agreement with MoveIt's own SRDFs, sampling sufficiency, linkages and limits.", [f"docs/oracle-{DATE}.json", f"docs/bam_fb-{DATE}.json"]),
 }
 
 

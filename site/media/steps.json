@@ -1,91 +1,561 @@
 {
  "steps": [
   {
-   "step": "start",
-   "t": 10.67
-  },
-  {
-   "step": "01-cell-overview",
-   "t": 14.84
-  },
-  {
-   "step": "02-pair-witness",
-   "t": 19.75
-  },
-  {
-   "step": "pair",
-   "t": 19.75,
-   "sample": 7486,
-   "detail": "Shown: sample 7486 \u2014 witness: first touching sample (Checked); here they are touching."
-  },
-  {
-   "step": "03-row-partners",
-   "t": 25.53
-  },
-  {
-   "step": "row",
-   "t": 25.53,
-   "detail": "\u25a0 left_wrist_1_link (left_ur5) with the other bodies: Checked 13 \u00b7 Never 6 \u00b7 Adjacent 2"
-  },
-  {
-   "step": "04-swept-all",
-   "t": 31.29
-  },
-  {
-   "step": "end",
-   "t": 33.5
-  },
-  {
-   "step": "05-panda-finger",
-   "t": 47.3
-  },
-  {
-   "step": "panda-finger",
-   "t": 47.3,
-   "detail": [
-    "Closest Never pair: 29.7 mm \u2014 panda_link6 \u00d7 panda_hand",
-    "\u25a0 panda_link5 \u00d7 \u25a0 panda_leftfinger \u2014 Checked (the planner checks it)",
-    "Shown: sample 959 \u2014 witness: first touching sample (Checked); here they are touching."
-   ]
-  },
-  {
-   "step": "06-panda-never",
-   "t": 53.28
-  },
-  {
-   "step": "panda-never",
-   "t": 53.28,
-   "detail": [
-    "Closest approach over all 10,000 samples: 47.3 mm at sample 7211"
-   ]
-  },
-  {
-   "step": "07-planar-scene",
-   "t": 63.94
-  },
-  {
-   "step": "planar-scene",
-   "t": 63.94,
-   "pair": [
-    "arm_link2",
-    "post"
-   ]
-  },
-  {
    "step": "08-narrow-900",
-   "t": 74.36
+   "t": 13.21,
+   "phase": "narrow"
   },
   {
    "step": "narrow",
-   "t": 74.36,
+   "t": 13.21,
+   "phase": "narrow",
+   "pair": [
+    "left_forearm_link",
+    "left_bin"
+   ],
+   "state": {
+    "event": "select",
+    "world": "ur_cell",
+    "matrix_layout": "docked",
+    "selection": "pair:left_forearm_link|left_bin",
+    "kind": "pair",
+    "names": [
+     "left_forearm_link",
+     "left_bin"
+    ],
+    "pose": "sample",
+    "sample": 154,
+    "pose_note": "witness: first touching sample (Checked)",
+    "geometry": "Visual",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 2,
+    "touching_n": 10
+   },
    "scroll_width": 900,
    "inner_width": 900
   },
   {
-   "errors": []
+   "step": "start",
+   "t": 17.95,
+   "phase": "hero"
+  },
+  {
+   "step": "01-cell-overview",
+   "t": 19.75,
+   "phase": "hero"
+  },
+  {
+   "step": "02-pair-witness",
+   "t": 23.4,
+   "phase": "hero"
+  },
+  {
+   "step": "pair",
+   "t": 23.41,
+   "phase": "hero",
+   "pair": [
+    "left_forearm_link",
+    "left_bin"
+   ],
+   "state": {
+    "event": "select",
+    "world": "ur_cell",
+    "matrix_layout": "floating",
+    "selection": "pair:left_forearm_link|left_bin",
+    "kind": "pair",
+    "names": [
+     "left_forearm_link",
+     "left_bin"
+    ],
+    "pose": "sample",
+    "sample": 154,
+    "pose_note": "witness: first touching sample (Checked)",
+    "geometry": "Visual",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 2,
+    "touching_n": 10
+   },
+   "detail": [
+    "Closest Never pair: 13.4 mm \u2014 right_wrist_1_link \u00d7 right_wrist_3_link",
+    "\u25a0 left_forearm_link \u00d7 \u25a0 left_bin \u2014 Checked (the planner checks it)",
+    "at least 1 touching sample among the 9,724 resolved (fast stopped once the verdict was settled); swept boxes overlap"
+   ]
+  },
+  {
+   "step": "03-runtime-pair",
+   "t": 27.96,
+   "phase": "hero"
+  },
+  {
+   "step": "runtime",
+   "t": 27.96,
+   "phase": "hero",
+   "pair": [
+    "left_forearm_link",
+    "right_forearm_link"
+   ],
+   "state": {
+    "event": "select",
+    "world": "ur_cell",
+    "matrix_layout": "floating",
+    "selection": "pair:left_forearm_link|right_forearm_link",
+    "kind": "pair",
+    "names": [
+     "left_forearm_link",
+     "right_forearm_link"
+    ],
+    "pose": "default",
+    "sample": 154,
+    "pose_note": "left to runtime, so no sample is its witness",
+    "geometry": "Visual",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 2,
+    "touching_n": 0
+   },
+   "detail": [
+    "49 pairs between the two arms' moving links are left to runtime",
+    "Closest Never pair: 13.4 mm \u2014 right_wrist_1_link \u00d7 right_wrist_3_link",
+    "Checked at runtime (two robots' moving links) 49",
+    "\u25a0 left_forearm_link \u00d7 \u25a0 right_forearm_link \u2014 Checked (left to runtime)",
+    "two robots' moving links: left to runtime, checked after both arms are planned; never sampled"
+   ]
+  },
+  {
+   "step": "04-row-partners",
+   "t": 32.63,
+   "phase": "hero"
+  },
+  {
+   "step": "row",
+   "t": 32.65,
+   "phase": "hero",
+   "body": "left_upper_arm_link",
+   "state": {
+    "event": "select",
+    "world": "ur_cell",
+    "matrix_layout": "floating",
+    "selection": "body:left_upper_arm_link",
+    "kind": "body",
+    "names": [
+     "left_upper_arm_link"
+    ],
+    "pose": "default",
+    "sample": 154,
+    "pose_note": "left to runtime, so no sample is its witness",
+    "geometry": "Visual",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 0,
+    "touching_n": 0
+   },
+   "detail": [
+    "\u25a0 left_upper_arm_link (left_ur5) with the other bodies: Checked 14 \u00b7 Never 5 \u00b7 Adjacent 2"
+   ]
+  },
+  {
+   "step": "05-window-dragged",
+   "t": 35.96,
+   "phase": "hero"
+  },
+  {
+   "step": "window",
+   "t": 35.96,
+   "phase": "hero",
+   "before": {
+    "x": 16,
+    "y": 16,
+    "width": 420,
+    "height": 693.359375
+   },
+   "after": {
+    "x": 146,
+    "y": 76,
+    "width": 420,
+    "height": 693.359375
+   }
+  },
+  {
+   "step": "06-swept-all",
+   "t": 43.55,
+   "phase": "hero"
+  },
+  {
+   "step": "swept-all",
+   "t": 43.55,
+   "phase": "hero",
+   "state": {
+    "event": "swept",
+    "world": "ur_cell",
+    "matrix_layout": "floating",
+    "selection": "body:left_upper_arm_link",
+    "kind": "body",
+    "names": [
+     "left_upper_arm_link"
+    ],
+    "pose": "default",
+    "sample": 154,
+    "pose_note": "left to runtime, so no sample is its witness",
+    "geometry": "Visual",
+    "swept": "All",
+    "swept_boxes": 22,
+    "matrix_selected_cells": 0,
+    "touching_n": 0
+   }
+  },
+  {
+   "step": "end",
+   "t": 45.92,
+   "phase": "hero"
+  },
+  {
+   "step": "09-ur-evidence",
+   "t": 8.07,
+   "phase": "hero"
+  },
+  {
+   "step": "ur-evidence",
+   "t": 8.07,
+   "phase": "hero",
+   "pair": [
+    "left_forearm_link",
+    "left_bin"
+   ],
+   "state": {
+    "event": "select",
+    "world": "ur_cell",
+    "matrix_layout": "floating",
+    "selection": "pair:left_forearm_link|left_bin",
+    "kind": "pair",
+    "names": [
+     "left_forearm_link",
+     "left_bin"
+    ],
+    "pose": "sample",
+    "sample": 154,
+    "pose_note": "witness: first touching sample (Checked)",
+    "geometry": "Visual",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 2,
+    "touching_n": 10
+   },
+   "detail": [
+    "\u25a0 left_forearm_link \u00d7 \u25a0 left_bin \u2014 Checked (the planner checks it)",
+    "at least 1 touching sample among the 9,724 resolved (fast stopped once the verdict was settled); swept boxes overlap",
+    "Exact over all 10,000 samples: 112 touch (1.1 %).",
+    "Shown: sample 154 \u2014 witness: first touching sample (Checked); here they are touching."
+   ]
+  },
+  {
+   "step": "10-ur-legend",
+   "t": 9.84,
+   "phase": "hero"
+  },
+  {
+   "step": "ur-legend",
+   "t": 9.84,
+   "phase": "hero",
+   "detail": [
+    "Checked 129",
+    "Checked at runtime 49",
+    "Two robots' moving links: the planner checks them at runtime, after both arms are planned. Never sampled, never disabled.",
+    "a Checked pair touching at the pose shown",
+    "Click a cell for the pair, a row label or column number for the body, or a body in 3D; type pair:a|b, a \u00d7 b or a body name in Selection. Click the selection again to clear it. A pair poses the world at its witness: the first touching sample, the default pose, or for a Never pair the sample where it came closest. A runtime pair shows the default pose."
+   ]
+  },
+  {
+   "step": "05-panda-finger",
+   "t": 25.05,
+   "phase": "hero"
+  },
+  {
+   "step": "panda-finger",
+   "t": 25.05,
+   "phase": "hero",
+   "pair": [
+    "panda_link5",
+    "panda_leftfinger"
+   ],
+   "state": {
+    "event": "select",
+    "world": "panda",
+    "matrix_layout": "floating",
+    "selection": "pair:panda_link5|panda_leftfinger",
+    "kind": "pair",
+    "names": [
+     "panda_link5",
+     "panda_leftfinger"
+    ],
+    "pose": "sample",
+    "sample": 959,
+    "pose_note": "witness: first touching sample (Checked)",
+    "geometry": "Both",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 2,
+    "touching_n": 1
+   },
+   "detail": [
+    "Closest Never pair: 29.7 mm \u2014 panda_link6 \u00d7 panda_hand",
+    "\u25a0 panda_link5 \u00d7 \u25a0 panda_leftfinger \u2014 Checked (the planner checks it)"
+   ]
+  },
+  {
+   "step": "06-panda-never",
+   "t": 30.82,
+   "phase": "hero"
+  },
+  {
+   "step": "panda-never",
+   "t": 32.95,
+   "phase": "hero",
+   "pair": [
+    "panda_link2",
+    "panda_link4"
+   ],
+   "state": {
+    "event": "select",
+    "world": "panda",
+    "matrix_layout": "floating",
+    "selection": "pair:panda_link2|panda_link4",
+    "kind": "pair",
+    "names": [
+     "panda_link2",
+     "panda_link4"
+    ],
+    "pose": "sample",
+    "sample": 7211,
+    "pose_note": "witness: closest approach, 47.3 mm (Never)",
+    "geometry": "Visual",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 2,
+    "touching_n": 0
+   },
+   "detail": [
+    "\u25a0 panda_link2 \u00d7 \u25a0 panda_link4 \u2014 Never (allowed)",
+    "Closest approach over all 10,000 samples: 47.3 mm at sample 7211",
+    "Shown: sample 7211 \u2014 witness: closest approach, 47.3 mm (Never); here they are 47.3 mm apart."
+   ]
+  },
+  {
+   "step": "07-planar-scene",
+   "t": 44.31,
+   "phase": "hero"
+  },
+  {
+   "step": "planar-scene",
+   "t": 44.32,
+   "phase": "hero",
+   "pair": [
+    "arm_link2",
+    "post"
+   ],
+   "state": {
+    "event": "select",
+    "world": "planar_arm_scene",
+    "matrix_layout": "floating",
+    "selection": "pair:arm_link2|post",
+    "kind": "pair",
+    "names": [
+     "arm_link2",
+     "post"
+    ],
+    "pose": "sample",
+    "sample": 15,
+    "pose_note": "witness: first touching sample (Checked)",
+    "geometry": "Visual",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 2,
+    "touching_n": 2
+   },
+   "detail": [
+    "Closest Never pair: 79.0 mm \u2014 arm_link1 \u00d7 post",
+    "\u25a0 arm_link2 \u00d7 \u25a0 post \u2014 Checked (the planner checks it)"
+   ]
+  },
+  {
+   "step": "11-bamfb-closed",
+   "t": 9.91,
+   "phase": "bam"
+  },
+  {
+   "step": "bamfb-closed",
+   "t": 12.04,
+   "phase": "bam",
+   "pair": [
+    "elbow_link",
+    "c2_link"
+   ],
+   "state": {
+    "event": "select",
+    "world": "bam_fb",
+    "matrix_layout": "floating",
+    "selection": "pair:elbow_link|c2_link",
+    "kind": "pair",
+    "names": [
+     "elbow_link",
+     "c2_link"
+    ],
+    "pose": "default",
+    "sample": 0,
+    "pose_note": "witness: the default pose (Adjacent)",
+    "geometry": "Visual",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 2,
+    "touching_n": 0
+   },
+   "face": null,
+   "summary": [
+    "ACM: 10 of 36 pairs checked, 26 allowed"
+   ],
+   "detail": [
+    "\u25a0 elbow_link \u00d7 \u25a0 c2_link \u2014 Adjacent (allowed)",
+    "joined by a joint, so never sampled",
+    "Shown: the default pose \u2014 witness: the default pose (Adjacent); here they are touching."
+   ]
+  },
+  {
+   "step": "13-bamfb-c1-closed",
+   "t": 19.17,
+   "phase": "bam"
+  },
+  {
+   "step": "bamfb-c1-closed",
+   "t": 21.79,
+   "phase": "bam",
+   "pair": [
+    "elbow_link",
+    "c1_link"
+   ],
+   "state": {
+    "event": "select",
+    "world": "bam_fb",
+    "matrix_layout": "floating",
+    "selection": "pair:elbow_link|c1_link",
+    "kind": "pair",
+    "names": [
+     "elbow_link",
+     "c1_link"
+    ],
+    "pose": "sample",
+    "sample": 8875,
+    "pose_note": "witness: closest approach, 96.7 mm (Never)",
+    "geometry": "Visual",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 2,
+    "touching_n": 2
+   },
+   "face": "FRONT",
+   "summary": [
+    "ACM: 10 of 36 pairs checked, 26 allowed"
+   ],
+   "detail": [
+    "\u25a0 elbow_link \u00d7 \u25a0 c1_link \u2014 Never (allowed)",
+    "Closest approach over all 10,000 samples: 96.7 mm at sample 8875",
+    "Shown: sample 8875 \u2014 witness: closest approach, 96.7 mm (Never); here they are 96.7 mm apart."
+   ]
+  },
+  {
+   "step": "12-bamfb-open-tree",
+   "t": 47.44,
+   "phase": "bam"
+  },
+  {
+   "step": "bamfb-open",
+   "t": 53.22,
+   "phase": "bam",
+   "pair": [
+    "elbow_link",
+    "c2_link"
+   ],
+   "state": {
+    "event": "select",
+    "world": "bam_fb_open_tree",
+    "matrix_layout": "floating",
+    "selection": "pair:elbow_link|c2_link",
+    "kind": "pair",
+    "names": [
+     "elbow_link",
+     "c2_link"
+    ],
+    "pose": "default",
+    "sample": 0,
+    "pose_note": "witness: the default pose (Default)",
+    "geometry": "Visual",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 2,
+    "touching_n": 0
+   },
+   "face": null,
+   "summary": [
+    "ACM: 12 of 36 pairs checked, 24 allowed"
+   ],
+   "detail": [
+    "\u25a0 elbow_link \u00d7 \u25a0 c2_link \u2014 Default (allowed)",
+    "Shown: the default pose \u2014 witness: the default pose (Default); here they are touching."
+   ]
+  },
+  {
+   "step": "14-bamfb-c1-open-tree",
+   "t": 58.27,
+   "phase": "bam"
+  },
+  {
+   "step": "bamfb-c1-open",
+   "t": 62.17,
+   "phase": "bam",
+   "pair": [
+    "elbow_link",
+    "c1_link"
+   ],
+   "state": {
+    "event": "select",
+    "world": "bam_fb_open_tree",
+    "matrix_layout": "floating",
+    "selection": "pair:elbow_link|c1_link",
+    "kind": "pair",
+    "names": [
+     "elbow_link",
+     "c1_link"
+    ],
+    "pose": "sample",
+    "sample": 37,
+    "pose_note": "witness: first touching sample (Checked)",
+    "geometry": "Visual",
+    "swept": "Off",
+    "swept_boxes": 0,
+    "matrix_selected_cells": 2,
+    "touching_n": 1
+   },
+   "face": null,
+   "summary": [
+    "ACM: 12 of 36 pairs checked, 24 allowed"
+   ],
+   "detail": [
+    "\u25a0 elbow_link \u00d7 \u25a0 c1_link \u2014 Checked (the planner checks it)",
+    "Exact over all 10,000 samples: 177 touch (1.8 %).",
+    "Shown: sample 37 \u2014 witness: first touching sample (Checked); here they are touching."
+   ]
+  },
+  {
+   "errors": [],
+   "samples": 10000,
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "recorded": "2026-11-23T16:18"
   }
  ],
- "speed": 1.2905555555555555,
- "raw_seconds": 23.229999999999997,
- "recorded": "2026-11-23T13:33"
+ "speed": 1.4548717948717949,
+ "raw_seconds": 28.37,
+ "recorded": "2026-11-23T16:16"
 }

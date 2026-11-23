@@ -259,89 +259,100 @@ html{scroll-padding-top:110px}
 <nav class="nav-links" aria-label="Site"><a href="../site/how-it-works.html">How it works</a><a href="../site/examples.html">Examples</a><a href="../site/docs.html">Docs</a><a href="../site/evaluation.html">Does it work?</a><span class="soon" title="The repository is not public yet">Source: coming soon</span></nav>
 <button class="theme" type="button" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
 </div></header>
-<main class="pt-landing" id="top"><section class="handoff" id="handoff"><h3>Handoff: the collision viewer and ACM, 2026-11-23</h3>
-<p><strong>You can now pass in a robot description and get back a valid <code>robot_msgs</code> AllowedCollisionMatrix. The fast method gives exactly brute force's verdicts, 13–36× faster, and a viser viewer shows why each pair got its verdict.</strong> Everything is on <code>main</code> of the new local repo <code>/home/bam/robot_collision</code>, which has no GitHub remote yet. The ACM type is in <code>robot_msgs</code> (<code>d720d6b</code>, pushed).</p>
-<h3>Your two questions</h3>
+<main class="pt-landing" id="top"><section class="handoff" id="handoff"><h3>Handoff: the collision viewer and ACM, 2026-11-23 (two rounds of your feedback)</h3>
+<p><strong>You can pass in a robot description, closed linkages like BAM FB's five-bar included, and get back a valid <code>robot_msgs</code> AllowedCollisionMatrix. The fast method gives exactly brute force's verdicts, 6–37× faster. The matrix now opens in its own floating viser window.</strong> Everything is on <code>main</code> of the local repo <code>/home/bam/robot_collision</code>, with no GitHub remote yet. The ACM type is in <code>robot_msgs</code> (<code>d720d6b</code>, pushed).</p>
+<h3>Round 2: your feedback, done</h3>
 <ul>
-<li><strong>"Have I done this before?"</strong> Yes, twice, both in bam_ws: <code>pin_utils/srdf.py</code> (Jul 29) and <code>bam_collision/acm.py</code> (Jul 27). The "great code reference" was mplib's <code>generate_srdf</code>; a copy is at <code>bam_ws/src/core/utils/pin_utils/docs/ref/pin_utils/compute_default_collisions.py</code>. Both ports run MoveIt's sampling loop in Pinocchio. Neither has a viewer, smarter sampling, a shared ACM type or multi-robot support. They stay where they are as donor code.</li>
-<li><strong>MoveIt setup assistant as prior art.</strong> I read its source (<code>compute_default_collisions.cpp</code>), so the verdicts follow its actual rules:<ul>
-<li>Adjacent: links without geometry are bridged.</li>
-<li>Default: the pose with joints at 0, or mid-limit where 0 is outside the limits.</li>
-<li>Always: more than 95 % of samples.</li>
-<li>Never: no sample.</li>
-<li>10,000 samples by default.</li>
+<li><strong>Two robots: your rule</strong> (<code>d185e98</code> ruler amendment, alone, with your quote; then <code>b7bb3aa</code>). You said: "We are not interested in two arm to arm collision ... any kinda like grounded links we should check against, but not things that change."<ul>
+<li>A moving link of one robot against a moving link of another is left to runtime: Checked, never sampled, never disabled.</li>
+<li>Grounded links (bases, pedestals: any body whose pose never changes across the samples), the scene and self pairs are sampled like MoveIt.</li>
+<li>On the two-UR cell, 49 pairs (7 × 7 moving links) are left to runtime, and each left-arm link is sampled against the right arm's base (all Never).</li>
+<li>Undo: pass <code>cross_robot="sampled"</code> (MoveIt's rule).</li>
 </ul>
 </li>
+<li><strong>BAM FB, with its parallel linkage handled correctly</strong> (<code>7cfa76c</code>, <code>6b4acd1</code>). The new <code>robot_collision.loops</code> takes the URDF tree, the motors and the robot's own <code>expand(q)</code> (the bam_robot_descriptions kinematics plug-in contract). It gives back a World that samples only poses the loop can close, and it marks the closure joint Adjacent.<ul>
+<li><strong>Proved on hidden ground truth first:</strong> a crank-rocker whose answer is computed independently (Freudenstein + 2D overlap). The open tree gets 4 of 15 pairs wrong. One of them is dangerous: coupler × bump is called Default (disabled) yet hits at 15 % of crank angles. The closed version gets all 15 right.</li>
+<li><strong>BAM FB checks:</strong><ul>
+<li>the pin closes to 4.9e-8 m against Pinocchio, and the tool pose matches the arm's own FK to 3.4e-7 m;</li>
+<li>72 % of uniform motor draws close the loop;</li>
+<li>fast vs brute is 0.35 s vs 1.95 s, identical.</li>
 </ul>
-<h3>Done and proved</h3>
-<ul>
-<li><strong>The ACM is a robot_msg.</strong> <code>robot_msgs.manipulation.AllowedCollisionMatrix</code> has MoveIt's message fields, the SRDF reason for each pair, an SRDF round trip and a digest of the checked cells. robot_msgs <code>3de02c2</code> + <code>d720d6b</code>, 1197 tests green, pushed.</li>
-<li><strong>One contract for a robot alone, robot + scene, and several robots.</strong> A <code>World</code> is bodies plus one pure batched FK. <code>combine</code>, <code>static_world</code>, <code>placed</code> and <code>prefixed</code> compose them. <code>world_from_urdf</code> and <code>world_from_description</code> read a URDF or anything with <code>to_urdf_string()</code>.</li>
-<li>
-<p><strong>Fast gives brute's ACM, and the ruler is frozen.</strong> <code>tests/test_acceptance.py</code> was written before the fast method existed and was never edited. It runs on 6 worlds × 2 seeds; the bench adds 3 more seeds per world. Verdicts and ACM digests are identical everywhere. The shortcuts:</p>
-<ul>
-<li>swept boxes (your idea);</li>
-<li>per-sample boxes and oriented boxes;</li>
-<li>static pairs;</li>
-<li>early stop once a verdict can't change.</li>
+</li>
+<li><strong>Closing the loop changes 3 pairs:</strong><ul>
+<li><code>c2_link × elbow_link</code> goes Default → Adjacent (the coupler pin);</li>
+<li><code>c1_link × elbow_link</code> goes Checked → Never;</li>
+<li><code>c2_link × l2_link</code> goes Checked → Never.</li>
 </ul>
-<p>Each one skips only answers that are already certain for the same samples. Two mutation tests prove the comparison can fail.</p>
 </li>
-<li>
-<p><strong>Benchmark at 10,000 samples.</strong> Two-UR conveyor cell (22 bodies, 231 pairs): brute 17.2 s, fast 0.47 s (36×), 3,858,776 vs 6,957 narrowphase calls. Panda: 4.4 s vs 0.23 s (19×).</p>
-</li>
-<li><strong>Checked against MoveIt's own files.</strong> Panda agrees with MoveIt's shipped <code>panda.srdf</code> on 55 of 55 pairs, reasons included. UR5 agrees on 18 of 21. The 3 disagreements are pairs <code>ur5.srdf</code> disables but which really collide in this URDF's meshes, in 361, 428 and 782 of 10,000 samples.</li>
-<li>
-<p><strong>The viewer.</strong> Clicking a matrix cell highlights both bodies in 3D, poses the robot at a witness and shows the evidence:</p>
-<ul>
-<li>Checked: the first touching sample.</li>
-<li>Never: the closest approach, in mm.</li>
+<li>Evidence: <code>docs/bam_fb-2026-11-23.json</code>, the SRDF in <code>docs/bam_fb-2026-11-23.srdf</code>, and <code>docs/loops.md</code>.</li>
+<li><strong>A delta needs no new mechanism:</strong> its <code>expand</code> (<code>amp_delta.DeltaKinematics</code>) plus three ball closures.</li>
 </ul>
-<p>A row click colours every partner by its verdict. It also has Visual / Collision / Both geometry, swept boxes, a sample scrubber and SRDF/JSON export. It was verified with real clicks in headless Chrome on 4 worlds.</p>
+</li>
+<li><strong>Floating ACM widget</strong> (<code>6ba2829</code>). The matrix lives in viser 1.1.1's <code>gui.add_panel</code> window, with Matrix / Evidence / Legend tabs. You can drag, resize, minimise and dock it, and clicks still drive the 3D highlight.<ul>
+<li>A temporary bottom-right "Prototype" picker switches Floating / Docked and remembers the pick.</li>
+<li>The CLI equivalent is <code>--matrix docked</code>.</li>
+<li>Limit: viser never reports the window's position back to Python, so its spot isn't remembered across reloads.</li>
+</ul>
 </li>
 <li>
-<p><strong>Your own arm goes in:</strong> <code>world_from_description(BamFbArmMesh())</code>. It has 9 bodies with geometry, fast == brute, 0.36 s fast vs 2.5 s brute. A bam description recipe is now <code>.build()</code>-ed automatically (<code>36401ed</code>).</p>
+<p><strong>Landing page in pidtuna.com's structure</strong> (<code>2f5d6f3</code>, media refreshed after it). It has the same Yellowfin tokens as pidtuna.com and the same order:</p>
+<ul>
+<li>hero;</li>
+<li>"Same ACM, brute force and fast" proof table;</li>
+<li>"How it works, step by step";</li>
+<li>Quickstart;</li>
+<li>three promises;</li>
+<li>the call to action.</li>
+</ul>
+<p>Behind it are the How it works, Examples, Docs and "Does it work?" pages, as on pidtuna.com.</p>
 </li>
-<li><strong>84 tests green.</strong> Run them with <code>nice -n 10 taskset -c 2-5,16,17 /home/bam/robot_collision/.venv/bin/python -m pytest -q</code> from the repo.</li>
+<li>
+<p><strong>What you liked, kept as gates:</strong> the MoveIt SRDF ground truth and the speed bench. Both run in <code>docs/bench.py</code> and <code>docs/oracle_panda.py</code>, and the site reads them live.</p>
+</li>
+</ul>
+<h3>Round 1: still true</h3>
+<ul>
+<li><strong>Your Q1, "have I done this before?":</strong> yes, twice in bam_ws: <code>pin_utils/srdf.py</code> (Jul 29) and <code>bam_collision/acm.py</code> (Jul 27). Both are ports of mplib's <code>generate_srdf</code>. They stay in place as donors.</li>
+<li><strong>Verdicts follow MoveIt setup assistant's source:</strong> Adjacent, Default, Always (&gt; 95 %), Never, Checked; 10,000 samples.</li>
+<li><strong>Fast == brute on every world and seed.</strong> The ruler is frozen. Its one amendment is your rule, committed alone.<ul>
+<li><strong>Two-UR cell:</strong> 15.4 s → 0.42 s (37×).</li>
+<li><strong>Panda:</strong> 4.5 s → 0.18 s (24×), and it agrees with MoveIt's shipped <code>panda.srdf</code> on 55 of 55 pairs, reasons included.</li>
+<li><strong>UR5:</strong> 18 of 21 agree with MoveIt's SRDF. The 3 others are pairs <code>ur5.srdf</code> disables that do collide in these meshes.</li>
+<li><strong>Sampling sufficiency:</strong> every sampled Checked pair in the cell is first found by sample 654 of 10,000, and 20,000 samples move no verdict.</li>
+</ul>
+</li>
+<li><strong>126 tests green.</strong> Run them with <code>nice -n 10 taskset -c 2-5,16,17 /home/bam/robot_collision/.venv/bin/python -m pytest -q</code> from the repo.</li>
 </ul>
 <h3>Decided for you</h3>
 <ul>
-<li><strong>Two robots, your rule (feedback 2026-11-23): left to runtime.</strong> You said: "We are not interested in two arm to arm collision ... any kinda like grounded links we should check against, but not things that change."<ul>
-<li>With <code>cross_robot="runtime"</code> (the default), a moving link of one robot against a moving link of another is Checked, never sampled and never disabled.</li>
-<li>A robot's grounded links (bases, pedestals), the scene and self pairs are sampled like MoveIt. "Grounded" is read from the poses: a body that never moves across the samples.</li>
-<li>On the two-UR cell, 49 pairs (7 × 7 moving links) are left to runtime, and each left-arm link is sampled against the right arm's base (all Never).</li>
-<li>The frozen ruler was amended alone first (<code>d185e98</code>, with your quote), then the rule landed (<code>b7bb3aa</code>).</li>
-<li>The reason to skip sampling there: MoveIt's sampled rule at 10,000 samples calls 6 arm × arm pairs Never that 20,000 sees hit.</li>
-<li>It replaces the afternoon's swept-box exception (<code>34e271f</code>). Undo: pass <code>cross_robot="sampled"</code>.</li>
+<li><strong>BAM FB's default pose is the pick runner's home, not MoveIt's zero.</strong> At zero, L1 crosses C2, so MoveIt's rule would wrongly disable L1 × C2; they touch in 64 % of real poses. Undo: <code>bam_fb_world(default="moveit")</code>. A named home pose in the description would be cleaner.</li>
+<li><strong>Adjacency across a loop cut uses a "rigid" rule rather than MoveIt's literal bridging.</strong> On the CAD model, bridging would mark shoulder × L2 Adjacent, but they touch in 76 of 10,000 real poses. Undo: <code>bridge="moveit"</code>.</li>
+<li><strong>The ACM type went into robot_msgs <code>manipulation</code>,</strong> pushed but with no release tag. Undo: <code>git -C /home/bam/robot_msgs revert d720d6b 3de02c2</code>.</li>
+<li><strong>coal is a runtime dependency.</strong> It is FCL's fork, the narrowphase Pinocchio and mplib use; MoveIt uses FCL itself.</li>
+<li><strong>UR5 and Panda collision fixtures are vendored (0.5 MB)</strong>, without their visual <code>.dae</code> files.</li>
+<li><strong>Nothing from bam_ws is vendored:</strong> the BAM FB examples register only where bam_ws exists.</li>
 </ul>
-</li>
-<li><strong>The ACM type went into robot_msgs <code>manipulation</code>, next to <code>NamedPose</code>.</strong> It is pushed to the public repo's <code>main</code>, but no release tag was cut. Undo: <code>git -C /home/bam/robot_msgs revert d720d6b 3de02c2</code>.</li>
-<li><strong>The repo is named <code>robot_collision</code>,</strong> after its family rather than "acm", since it holds the viewer too. Undo: rename the folder.</li>
-<li><strong>coal is a runtime dependency.</strong> It is the stock narrowphase that MoveIt, Pinocchio and mplib use. Mesh files (trimesh) and the viewer (viser 1.1.1) are extras.</li>
-<li><strong>UR5 and Panda collision fixtures are vendored</strong> (0.5 MB, BSD/Apache, provenance in <code>VENDORED.txt</code>). The visual <code>.dae</code> files were left out (16 MB, and they need pycollada), so those links are drawn with their collision meshes.</li>
-<li><strong>A test edit, named because it is one.</strong> The first-hit check in <code>tests/test_fast.py</code> now exempts the two-robot pairs that fast settles without searching for a witness. The frozen ruler is untouched.</li>
-</ul>
-<h3>Left</h3>
+<h3>Left (roadmap)</h3>
 <ul>
-<li><strong>Next:</strong> wire it into bam_ws's planners, which today use <code>bam_collision.AllowedCollisionMatrix</code>. SRDF interchange already works both ways.</li>
-<li><strong>Next: give BAM FB's five-bar its own FK.</strong> In its URDF, <code>c1_joint</code> and <code>c2_joint</code> are free joints (no mimic), so sampling includes poses the real linkage can't reach. Its 2 Default pairs (<code>l1_link × elbow_link</code>, <code>elbow_link × c2_link</code>) sit at an all-zero pose that is probably not physical. The fix is the input path you asked for: <code>World(fk=&lt;five-bar FK that closes the loop&gt;, sampler=&lt;actuated joints only&gt;)</code>.</li>
-<li><strong>Next, optional:</strong> for two-robot pairs, search all N×N pose combinations, pruned by boxes. That would find a witness for each kept pair, or prove it Never, so fewer pairs would need checking at runtime.</li>
-<li><strong>Deferred: registering it in <code>robot_sdk</code></strong> (the renamed robot_stack: a pin, a LAYERS entry and a skill row). A peer is preparing robot_sdk's PyPI release, and pinning a package that isn't on PyPI would break it. Add the registration when robot_collision is published.</li>
-<li><strong>Known limitation:</strong> viser 1.1.1's panel can be dragged wider, and the matrix scales with it, but the width isn't remembered across reloads.</li>
+<li><strong>Delta robot:</strong> plug in <code>amp_delta</code>'s <code>expand</code> with three ball closures.</li>
+<li><strong>Moving bases like Digit:</strong> <code>world_from_urdf</code> still fixes floating joints at their origin.</li>
+<li><strong>bam_ws planners:</strong> wire them to this ACM; SRDF interchange already works.</li>
+<li><strong>A named home pose</strong> in the bam descriptions.</li>
+<li><strong>Registering in <code>robot_sdk</code></strong> (the renamed robot_stack) once published. A peer is preparing its PyPI release.</li>
 </ul>
 <h3>Needs you</h3>
 <ul>
-<li><strong>Publish?</strong> Recommended: once you've looked, publish <code>robot_collision</code> as a public GitHub repo with this landing page on Pages, the same as robot_msgs. A first push that makes a repo public reaches other people, so it waits for your word. Default: it stays local. It's prepared as one command: <code>tools/publish.sh</code> (<code>b5cdea6</code>, with an MIT LICENSE and a Pages workflow that serves <code>site/</code> as built). Two caveats:<ul>
-<li>the ACM type is in no robot_msgs PyPI release yet, so the core installs robot_msgs from git;</li>
+<li><strong>Publish?</strong> Recommended once you've looked: a public GitHub repo with the landing page on Pages, like robot_msgs. It's one command, <code>tools/publish.sh</code>. A first public push reaches other people, so it's yours. Default: local. Caveats:<ul>
+<li>the ACM type is in no robot_msgs PyPI release yet;</li>
 <li>the <code>[viz]</code> extra needs <code>viser-3d-viewer</code>, which has no remote.</li>
 </ul>
 </li>
-<li><strong>A robot_msgs release (PyPI)</strong> carrying <code>AllowedCollisionMatrix</code>. Recommended: ship it with robot_msgs' next release. Default: no release.</li>
+<li><strong>A robot_msgs PyPI release</strong> carrying <code>AllowedCollisionMatrix</code>. Recommended: with robot_msgs' next release. Default: no release.</li>
 </ul>
 <h3>Deliberately not done</h3>
 <ul>
-<li>I didn't migrate or delete the bam_ws ports; planners there still import them.</li>
-<li>I didn't run an audit; say <code>/llm-judge</code> if you want one. The riskiest part to have judged is the cross-robot rule.</li>
+<li>I didn't migrate or delete the bam_ws ports.</li>
+<li>I didn't run an audit. The riskiest part to have judged is the closed-chain adjacency rule.</li>
 </ul></section>
 <section class="hero">
 <div class="hero-copy">
@@ -357,7 +368,7 @@ html{scroll-padding-top:110px}
 <p class="lead">Turns a robot description into a valid Allowed Collision Matrix: MoveIt's verdict for every pair of bodies,
 for one robot, a robot and its scene, or several robots.</p>
 <p class="sub">Pass a URDF, a bam RobotDescription or your own pure FK function; get back a robot_msgs AllowedCollisionMatrix with
-the reason for every allowed pair. The fast method returns exactly brute force's verdicts, 42× faster on a
+the reason for every allowed pair. The fast method returns exactly brute force's verdicts, 47× faster on a
 two-arm cell, and a viser viewer shows the evidence behind each one.</p>
 <div class="actions">
 <a class="btn primary" href="../site/docs.html#quickstart">Quickstart</a>
@@ -368,10 +379,10 @@ two-arm cell, and a viser viewer shows the evidence behind each one.</p>
 </div>
 </div>
 <div class="hero-stage">
-<div class="scope-readout" aria-hidden="true"><span class="ch ch1">CH1 brute 12.31 s</span>
-<span class="ch mid">ur_cell · 231 pairs · 10,000 samples</span><span class="ch ch2">CH2 fast 0.30 s</span></div>
+<div class="scope-readout" aria-hidden="true"><span class="ch ch1">CH1 brute 11.99 s</span>
+<span class="ch mid">ur_cell · 231 pairs · 10,000 samples</span><span class="ch ch2">CH2 fast 0.26 s</span></div>
 <video autoplay muted loop playsinline controls preload="auto" poster="../site/media/hero-poster.jpg"><source src="../site/media/hero.mp4" type="video/mp4"><img src="../site/media/hero.gif" alt="the viewer, recorded"></video>
-<p class="caption">Recorded from the running viewer (<code>python -m robot_collision view ur_cell</code>; headless Chrome, real clicks, 1.29× speed, 18 s): the two-UR cell and its matrix → a click on <b>left_forearm_link × right_forearm_link</b> poses the world at its first touching sample (7,486) → a wrist's row, every partner in its verdict colour → the box each body swept over 10,000 samples. <a href="../site/media/hero.gif">GIF</a><span class="was">Recorded 2026-11-23 13:33; since then the two-robot rule changed (<code>b7bb3aa</code>): the forearm pair it clicks is now left to runtime, not sampled; and the viewer itself changed (<code>6ba2829</code>). The counts on this page are today's: 129 of 231 pairs checked in the cell.</span></p>
+<p class="caption">Recorded from the running viewer (<code>python -m robot_collision view ur_cell</code>; headless Chrome, real clicks, 1.45× speed, 20 s): the two-UR cell, its matrix in a floating window → <b>left_forearm_link × left_bin</b>, Checked and sampled (the bin never moves), posed at its first touching sample, <b>154</b> → <b>left_forearm_link × right_forearm_link</b>, hatched: Checked but left to runtime (two robots' moving links), so no sample is its witness and it is shown at the default pose → the <code>left_upper_arm_link</code> row, every partner in its verdict colour → the window dragged by its grip bar → the box each body swept over 10,000 samples. <a href="../site/media/hero.gif">GIF</a></p>
 </div>
 </section>
 
@@ -380,7 +391,7 @@ two-arm cell, and a viser viewer shows the evidence behind each one.</p>
 <p>Seconds to give every pair its verdict at MoveIt's 10,000 samples, per example world, measured while this page was
 built. <strong>Brute</strong> runs the narrowphase on every sampled pair at every sample, as MoveIt and mplib do; <strong>fast</strong>
 skips only answers already certain for those same samples, and must return the same ACM.</p></div>
-<div class="table" role="table" aria-label="Brute force vs fast, per example world"><div class="tr head" role="row"><span role="columnheader" class="name">World</span><span role="columnheader" class="num"><span class="long">Brute, s</span><span class="short">Brute</span></span><span role="columnheader" class="num"><span class="long">Fast, s</span><span class="short">Fast</span></span><span role="columnheader" class="num"><span class="long">Speed-up</span><span class="short">×</span></span><span role="columnheader" class="verdict"><span class="long">Same ACM</span><span class="short">Same</span></span><span role="columnheader" class="verdict"><span class="long">vs MoveIt</span><span class="short">MoveIt</span></span><span role="columnheader" class="bars">Log scale, 0.03–30 s: <i class="k brute"></i>brute <i class="k fast"></i>fast</span></div><a class="tr" role="row" href="../site/examples.html#planar_arm"><span class="name" role="cell"><strong>Planar arm</strong><small>4 bodies · 6 pairs</small></span><span class="num brute" role="cell">0.19</span><span class="num fast" role="cell">0.050</span><span class="num speed" role="cell">3.9×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:26.9%"></i><i class="b fast" style="width:7.4%"></i></span></a><a class="tr" role="row" href="../site/examples.html#four_bar"><span class="name" role="cell"><strong>Four-bar linkage, closed</strong><small>6 bodies · 15 pairs</small></span><span class="num brute" role="cell">0.43</span><span class="num fast" role="cell">0.064</span><span class="num speed" role="cell">6.7×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:38.6%"></i><i class="b fast" style="width:11.0%"></i></span></a><a class="tr" role="row" href="../site/examples.html#four_bar_open_tree"><span class="name" role="cell"><strong>Four-bar as an open tree</strong><small>6 bodies · 15 pairs</small></span><span class="num brute" role="cell">0.36</span><span class="num fast" role="cell">0.059</span><span class="num speed" role="cell">6.1×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:36.2%"></i><i class="b fast" style="width:9.9%"></i></span></a><a class="tr" role="row" href="../site/examples.html#planar_arm_scene"><span class="name" role="cell"><strong>Planar arm + scene</strong><small>7 bodies · 21 pairs</small></span><span class="num brute" role="cell">0.81</span><span class="num fast" role="cell">0.070</span><span class="num speed" role="cell">12×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:47.7%"></i><i class="b fast" style="width:12.2%"></i></span></a><a class="tr" role="row" href="../site/examples.html#ur5"><span class="name" role="cell"><strong>UR5</strong><small>8 bodies · 28 pairs</small></span><span class="num brute" role="cell">2.01</span><span class="num fast" role="cell">0.13</span><span class="num speed" role="cell">15×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict" role="cell" data-pass="partial" title="3 pairs the SRDF disables really collide">18/21</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:60.9%"></i><i class="b fast" style="width:21.3%"></i></span></a><a class="tr" role="row" href="../site/examples.html#panda"><span class="name" role="cell"><strong>Franka Panda</strong><small>11 bodies · 55 pairs</small></span><span class="num brute" role="cell">3.40</span><span class="num fast" role="cell">0.15</span><span class="num speed" role="cell">23×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict" role="cell" data-pass="yes" title="every pair agrees">55/55</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:68.5%"></i><i class="b fast" style="width:22.9%"></i></span></a><a class="tr" role="row" href="../site/examples.html#two_planar_arms"><span class="name" role="cell"><strong>Two planar arms and a far third</strong><small>14 bodies · 91 pairs</small></span><span class="num brute" role="cell">3.63</span><span class="num fast" role="cell">0.21</span><span class="num speed" role="cell">17×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:69.4%"></i><i class="b fast" style="width:28.4%"></i></span></a><a class="tr" role="row" href="../site/examples.html#ur_cell"><span class="name" role="cell"><strong>Two UR5s over a conveyor</strong><small>22 bodies · 231 pairs</small></span><span class="num brute" role="cell">12.31</span><span class="num fast" role="cell">0.30</span><span class="num speed" role="cell">42×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:87.1%"></i><i class="b fast" style="width:33.2%"></i></span></a></div>
+<div class="table" role="table" aria-label="Brute force vs fast, per example world"><div class="tr head" role="row"><span role="columnheader" class="name">World</span><span role="columnheader" class="num"><span class="long">Brute, s</span><span class="short">Brute</span></span><span role="columnheader" class="num"><span class="long">Fast, s</span><span class="short">Fast</span></span><span role="columnheader" class="num"><span class="long">Speed-up</span><span class="short">×</span></span><span role="columnheader" class="verdict"><span class="long">Same ACM</span><span class="short">Same</span></span><span role="columnheader" class="verdict"><span class="long">vs MoveIt</span><span class="short">MoveIt</span></span><span role="columnheader" class="bars">Log scale, 0.03–30 s: <i class="k brute"></i>brute <i class="k fast"></i>fast</span></div><a class="tr" role="row" href="../site/examples.html#planar_arm"><span class="name" role="cell"><strong>Planar arm</strong><small>4 bodies · 6 pairs</small></span><span class="num brute" role="cell">0.17</span><span class="num fast" role="cell">0.051</span><span class="num speed" role="cell">3.3×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:25.0%"></i><i class="b fast" style="width:7.6%"></i></span></a><a class="tr" role="row" href="../site/examples.html#four_bar"><span class="name" role="cell"><strong>Four-bar linkage, closed</strong><small>6 bodies · 15 pairs</small></span><span class="num brute" role="cell">0.63</span><span class="num fast" role="cell">0.066</span><span class="num speed" role="cell">9.6×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:44.1%"></i><i class="b fast" style="width:11.4%"></i></span></a><a class="tr" role="row" href="../site/examples.html#four_bar_open_tree"><span class="name" role="cell"><strong>Four-bar as an open tree</strong><small>6 bodies · 15 pairs</small></span><span class="num brute" role="cell">0.40</span><span class="num fast" role="cell">0.067</span><span class="num speed" role="cell">6.0×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:37.6%"></i><i class="b fast" style="width:11.6%"></i></span></a><a class="tr" role="row" href="../site/examples.html#planar_arm_scene"><span class="name" role="cell"><strong>Planar arm + scene</strong><small>7 bodies · 21 pairs</small></span><span class="num brute" role="cell">0.70</span><span class="num fast" role="cell">0.059</span><span class="num speed" role="cell">12×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:45.6%"></i><i class="b fast" style="width:9.8%"></i></span></a><a class="tr" role="row" href="../site/examples.html#ur5"><span class="name" role="cell"><strong>UR5</strong><small>8 bodies · 28 pairs</small></span><span class="num brute" role="cell">1.34</span><span class="num fast" role="cell">0.093</span><span class="num speed" role="cell">14×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict" role="cell" data-pass="partial" title="3 pairs the SRDF disables really collide">18/21</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:55.0%"></i><i class="b fast" style="width:16.4%"></i></span></a><a class="tr" role="row" href="../site/examples.html#panda"><span class="name" role="cell"><strong>Franka Panda</strong><small>11 bodies · 55 pairs</small></span><span class="num brute" role="cell">3.48</span><span class="num fast" role="cell">0.15</span><span class="num speed" role="cell">23×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict" role="cell" data-pass="yes" title="every pair agrees">55/55</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:68.8%"></i><i class="b fast" style="width:23.6%"></i></span></a><a class="tr" role="row" href="../site/examples.html#two_planar_arms"><span class="name" role="cell"><strong>Two planar arms and a far third</strong><small>14 bodies · 91 pairs</small></span><span class="num brute" role="cell">2.29</span><span class="num fast" role="cell">0.18</span><span class="num speed" role="cell">13×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:62.8%"></i><i class="b fast" style="width:26.2%"></i></span></a><a class="tr" role="row" href="../site/examples.html#ur_cell"><span class="name" role="cell"><strong>Two UR5s over a conveyor</strong><small>22 bodies · 231 pairs</small></span><span class="num brute" role="cell">11.99</span><span class="num fast" role="cell">0.26</span><span class="num speed" role="cell">47×</span><span class="verdict" role="cell" data-pass="yes" title="seed 0 at 10,000 samples and seeds 1–3 at 2,000: verdicts and ACM digest identical">PASS<small>4/4</small></span><span class="verdict dim" role="cell" title="no MoveIt SRDF for this world">–</span><span class="bars" role="cell" aria-hidden="true"><i class="b brute" style="width:86.7%"></i><i class="b fast" style="width:31.1%"></i></span></a></div>
 <p class="footnote"><strong>Same ACM</strong>: brute and fast must give every pair the same verdict and the ACM the same digest, at
 seed 0 with 10,000 samples and seeds 1–3 with 2,000: 32 of 32 runs identical.
 The frozen ruler <code>tests/test_acceptance.py</code> asks the same on every example world at seeds 0, 7,
@@ -425,7 +436,7 @@ pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"robo
   Always         0
   Never          3
   Checked       18
-  0.109 s analysis (+ 0.250 s loading), 3315 narrowphase calls
+  0.134 s analysis (+ 0.265 s loading), 3315 narrowphase calls
   SRDF -&gt; ur5.srdf</code></pre>
 <p class="footnote">Both ran from a checkout of the repository while this page was built (the Panda path is relative to it); the
 output is theirs. The <a href="../site/docs.html">docs</a> have the Python API, every command and the viewer.</p>
@@ -454,7 +465,7 @@ something that stays put (a base, a pedestal, the scene) are pre-cleared; each r
 </svg><p>See <a href="../site/how-it-works.html">how it works</a>, open the <a href="../site/examples.html">8 example
 worlds</a>, read the <a href="../site/docs.html">docs</a>, or check <a href="../site/evaluation.html">whether it works</a>.</p></section>
 </main>
-<footer><span>robot_collision · MIT · Source: coming soon</span><span>Every number on this page is computed by <code>site/build_site.py</code> from the code at <code>6b4acd1</code>, or read from the dated evidence it names: <code>docs/oracle-2026-11-23.json</code>, <code>docs/handoff-2026-11-23.md</code>. Built 2026-11-23 15:55.</span></footer>
+<footer><span>robot_collision · MIT · Source: coming soon</span><span>Every number on this page is computed by <code>site/build_site.py</code> from the code at <code>82f4230</code>, or read from the dated evidence it names: <code>docs/oracle-2026-11-23.json</code>, <code>docs/handoff-2026-11-23.md</code>. Built 2026-11-23 16:23.</span></footer>
 <script>
 document.querySelector('.theme').addEventListener('click',function(){var r=document.documentElement,dark=r.classList.contains('is-dark');r.dataset.theme=dark?'light':'dark';try{localStorage.setItem('rc-theme',r.dataset.theme)}catch(e){}sync()});
 function sync(){var r=document.documentElement,t=r.dataset.theme;r.classList.toggle('is-dark',t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches)}sync();
