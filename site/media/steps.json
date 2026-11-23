@@ -1,0 +1,91 @@
+{
+ "steps": [
+  {
+   "step": "start",
+   "t": 10.67
+  },
+  {
+   "step": "01-cell-overview",
+   "t": 14.84
+  },
+  {
+   "step": "02-pair-witness",
+   "t": 19.75
+  },
+  {
+   "step": "pair",
+   "t": 19.75,
+   "sample": 7486,
+   "detail": "Shown: sample 7486 \u2014 witness: first touching sample (Checked); here they are touching."
+  },
+  {
+   "step": "03-row-partners",
+   "t": 25.53
+  },
+  {
+   "step": "row",
+   "t": 25.53,
+   "detail": "\u25a0 left_wrist_1_link (left_ur5) with the other bodies: Checked 13 \u00b7 Never 6 \u00b7 Adjacent 2"
+  },
+  {
+   "step": "04-swept-all",
+   "t": 31.29
+  },
+  {
+   "step": "end",
+   "t": 33.5
+  },
+  {
+   "step": "05-panda-finger",
+   "t": 47.3
+  },
+  {
+   "step": "panda-finger",
+   "t": 47.3,
+   "detail": [
+    "Closest Never pair: 29.7 mm \u2014 panda_link6 \u00d7 panda_hand",
+    "\u25a0 panda_link5 \u00d7 \u25a0 panda_leftfinger \u2014 Checked (the planner checks it)",
+    "Shown: sample 959 \u2014 witness: first touching sample (Checked); here they are touching."
+   ]
+  },
+  {
+   "step": "06-panda-never",
+   "t": 53.28
+  },
+  {
+   "step": "panda-never",
+   "t": 53.28,
+   "detail": [
+    "Closest approach over all 10,000 samples: 47.3 mm at sample 7211"
+   ]
+  },
+  {
+   "step": "07-planar-scene",
+   "t": 63.94
+  },
+  {
+   "step": "planar-scene",
+   "t": 63.94,
+   "pair": [
+    "arm_link2",
+    "post"
+   ]
+  },
+  {
+   "step": "08-narrow-900",
+   "t": 74.36
+  },
+  {
+   "step": "narrow",
+   "t": 74.36,
+   "scroll_width": 900,
+   "inner_width": 900
+  },
+  {
+   "errors": []
+  }
+ ],
+ "speed": 1.2905555555555555,
+ "raw_seconds": 23.229999999999997,
+ "recorded": "2026-11-23T13:33"
+}
