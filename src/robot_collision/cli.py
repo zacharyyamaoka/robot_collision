@@ -114,16 +114,18 @@ def bench_world(world: World, samples: int, seed: int, *, methods=("brute", "fas
 
 
 def run_bench(names=None, samples: int = DEFAULT_SAMPLES, seed: int = 0, extra_seeds=(1, 2, 3),
-              extra_samples: int = 2000, log=print) -> dict:
+              extra_samples: int = 2000, log=print, keep_results: bool = False) -> dict:
     """Brute vs fast on every example world (or `names`) at `samples`, seed `seed`, plus
-    `extra_seeds` at `extra_samples` for identical-ness. Returns the JSON-ready report."""
+    `extra_seeds` at `extra_samples` for identical-ness. Returns the JSON-ready report
+    (`keep_results` leaves each row's analyses under ``"_results"`` for the caller to use and drop)."""
     examples = _examples()
     names = sorted(examples) if not names else list(names)
     rows, checks = [], []
     for name in names:
         world = examples[name]()
         row = {"example": name, **bench_world(world, samples, seed)}
-        row.pop("_results")
+        if not keep_results:
+            row.pop("_results")
         rows.append(row)
         log(_row_line(row))
         for s in extra_seeds:
