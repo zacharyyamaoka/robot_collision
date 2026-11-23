@@ -77,6 +77,8 @@ def fast(world: World, configs: np.ndarray, *, seed: int = 0,
     static = np.all(poses == poses[:1], axis=(0, 2, 3)) if n else np.zeros(len(world.bodies), bool)
     boxes = _sample_boxes(poses, obbs)
     swept = _swept_boxes(world, poses, boxes, static)
+    low = np.ascontiguousarray(boxes[:, :, 0].transpose(1, 0, 2))  # (B, N, 3): one body's boxes in a row
+    high = np.ascontiguousarray(boxes[:, :, 1].transpose(1, 0, 2))
     pad = max(float(margin), 0.0) + EPS
     t_boxes = clock()
 
@@ -114,7 +116,7 @@ def fast(world: World, configs: np.ndarray, *, seed: int = 0,
             hits[k], tested[k], first_hit[k] = (n if hit else 0), n, (0 if hit else -1)
             continue
 
-        gap = np.maximum(boxes[:, i, 0] - boxes[:, j, 1], boxes[:, j, 0] - boxes[:, i, 1]).max(axis=1)
+        gap = np.maximum(low[i] - high[j], low[j] - high[i]).max(axis=1)
         candidates = np.flatnonzero(gap <= pad)
         stats["samples_pruned_by_boxes"] += n - len(candidates)
         h, first = 0, -1
