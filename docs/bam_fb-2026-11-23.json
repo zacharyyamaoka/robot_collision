@@ -1,0 +1,385 @@
+{
+ "schema": "robot_collision/bam_fb_loops/1",
+ "date": "2026-11-23",
+ "robot": "BamFbArmMesh() (bam_robot_descriptions), closed by robot_collision.loops.bam_fb_world()",
+ "actuated": [
+  "shoulder_joint",
+  "l1_joint",
+  "wrist_1_joint",
+  "wrist_2_joint",
+  "wrist_3_joint",
+  "c1_joint"
+ ],
+ "passive": [
+  "l2_joint",
+  "c2_joint"
+ ],
+ "assembly": "five_bar closure_branch -1 (the bench's working branch, bam_fb_valid_region.json 'assembly')",
+ "closure": [
+  {
+   "name": "coupler_pin",
+   "a": "elbow_tip",
+   "b": "c2_tip",
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "bodies_a": [
+    "elbow_link"
+   ],
+   "bodies_b": [
+    "c2_link"
+   ]
+  }
+ ],
+ "closure_adjacent": [
+  [
+   "c2_link",
+   "elbow_link"
+  ]
+ ],
+ "default_q": [
+  0.114,
+  0.044,
+  -0.248,
+  -2.008,
+  1.697,
+  -1.157382123350546
+ ],
+ "default_q_deg": [
+  6.53,
+  2.52,
+  -14.21,
+  -115.05,
+  97.23,
+  -66.31
+ ],
+ "default_q_source": "the BAM FB's home: bam_fb_pick_and_place _DEFAULT_HOME_SEED, its motors by five_bar ik_position",
+ "home_virtual_chain": [
+  0.114,
+  0.044,
+  -1.313,
+  -0.248,
+  -2.008,
+  1.697
+ ],
+ "sampler": {
+  "acceptance_probe": {
+   "draws": 4000,
+   "seed": 0,
+   "closes": 2901,
+   "closes_within_limits": 2899,
+   "acceptance": 0.72475,
+   "rejection": 0.27525
+  },
+  "analysis_10000": {
+   "samples": 10000,
+   "draws": 15194,
+   "accepted": 10998,
+   "cannot_close": 4187,
+   "passive_out_of_limits": 9,
+   "acceptance": 0.7238383572462814
+  },
+  "rule": "uniform over the six motors' URDF limits (+-3.14 rad); kept when the loop closes on the working branch AND L2, C2 lie inside their URDF limits"
+ },
+ "oracles": {
+  "configurations": 2000,
+  "seed": 101,
+  "urdf_frames": {
+   "oracle": "robot_collision.urdf tree FK of the URDF's own frames elbow_tip and c2_tip",
+   "pin_gap_in_plane_m": {
+    "max": 4.9060154509649805e-08,
+    "p99": 4.899307998984038e-08,
+    "median": 3.833070697279854e-08
+   },
+   "pin_offset_along_axis_m": {
+    "median": 0.0030000119805518996,
+    "spread": 8.313573103806843e-08,
+    "note": "C2's plate sits 3 mm along the pin from the elbow's: a layer offset the pin leaves free (Closure axis z)"
+   }
+  },
+  "pinocchio": {
+   "oracle": "Pinocchio 3.8.0 (bam_robot_descriptions venv), buildModelFromXML on the same URDF",
+   "configurations": 2000,
+   "pin_gap_in_plane_m": {
+    "max": 4.906015453789494e-08,
+    "p99": 4.899307997270177e-08,
+    "median": 3.833070699465771e-08
+   },
+   "pin_offset_along_axis_m": {
+    "median": 0.003000011980551916,
+    "spread": 8.313573109184486e-08
+   },
+   "ee_link_vs_ours": {
+    "position_m": 3.3306690738754696e-16,
+    "rotation": 9.992007221626409e-16
+   }
+  },
+  "arm_dh_fk": {
+   "oracle": "ur_kinematics.ur_forward_kinematics(virtual chain, BAM_FB_DH), L2 from the closed loop",
+   "ee_link_position_m": 3.416665027462795e-07,
+   "ee_link_rotation": 1.3643405707974843e-06,
+   "note": "the URDF writes pi/2 as 1.570796 (3.3e-7 rad short at several joints); DH uses pi/2 exactly"
+  },
+  "passive_within_urdf_limits": true,
+  "open_tree_zero_pose_pin_gap_m": 0.22486310903364806
+ },
+ "verdict_counts": {
+  "closed": {
+   "Adjacent": 9,
+   "Default": 1,
+   "Always": 0,
+   "Never": 16,
+   "Checked": 10
+  },
+  "open_tree": {
+   "Adjacent": 8,
+   "Default": 2,
+   "Always": 0,
+   "Never": 14,
+   "Checked": 12
+  },
+  "closed_with_zero_default": {
+   "Adjacent": 9,
+   "Default": 2,
+   "Always": 0,
+   "Never": 16,
+   "Checked": 9
+  }
+ },
+ "identical_fast_brute": {
+  "closed": true,
+  "open_tree": true
+ },
+ "seconds": {
+  "build_closed_world": 0.498,
+  "closed_fast": 0.888,
+  "closed_brute": 2.329,
+  "open_tree_fast": 0.381,
+  "open_tree_brute": 2.39,
+  "closed_fast_stats": {
+   "seconds_fk": 0.01439779403153807,
+   "narrowphase_calls": 439
+  },
+  "closed_brute_narrowphase_calls": 260027
+ },
+ "open_vs_closed": [
+  {
+   "pair": [
+    "c1_link",
+    "elbow_link"
+   ],
+   "open_tree": "Checked",
+   "closed": "Never",
+   "open_tree_hits": 177,
+   "closed_hits": 0,
+   "open_tree_contacts_all_samples": 177,
+   "closed_contacts_all_samples": 0,
+   "why": "The crank reaches the elbow lever only in poses the loop cannot take: Checked open (177 tree hits), no hit in 10,000 assemblable poses closed: Never."
+  },
+  {
+   "pair": [
+    "c2_link",
+    "elbow_link"
+   ],
+   "open_tree": "Default",
+   "closed": "Adjacent",
+   "open_tree_hits": 0,
+   "closed_hits": 0,
+   "open_tree_contacts_all_samples": 834,
+   "closed_contacts_all_samples": 10000,
+   "why": "The coupler pin joins them, a joint the URDF tree cannot hold. Open, the pin is free, so they touch only by chance (834 of 10,000 tree samples) and their all-zero touch makes them Default; closed, they are joined by the cut joint: Adjacent (and they do touch at every closed sample)."
+  },
+  {
+   "pair": [
+    "c2_link",
+    "l2_link"
+   ],
+   "open_tree": "Checked",
+   "closed": "Never",
+   "open_tree_hits": 295,
+   "closed_hits": 0,
+   "open_tree_contacts_all_samples": 295,
+   "closed_contacts_all_samples": 0,
+   "why": "The coupler meets the L2 tube only with the loop open: Checked open (295 tree hits), Never closed."
+  }
+ ],
+ "default_home_vs_zero": [
+  {
+   "pair": [
+    "c2_link",
+    "l1_link"
+   ],
+   "home_default": "Checked",
+   "zero_default": "Default",
+   "closed_contacts_all_samples": 6352,
+   "why": "With MoveIt's default (the motors at 0, which closes) L1 crosses C2, so MoveIt's rule calls them Default although they are apart in 36 % of assemblable poses; at the arm's home they are apart, and the samples call them Checked (64 % of assemblable poses touch)."
+  }
+ ],
+ "verdicts": {
+  "closed": {
+   "arm_base_link x c1_link": "Never",
+   "arm_base_link x c2_link": "Never",
+   "arm_base_link x elbow_link": "Never",
+   "arm_base_link x l1_link": "Never",
+   "arm_base_link x l2_link": "Checked",
+   "arm_base_link x shoulder_link": "Adjacent",
+   "arm_base_link x wrist_1_link": "Checked",
+   "arm_base_link x wrist_2_link": "Checked",
+   "c1_link x c2_link": "Adjacent",
+   "c1_link x elbow_link": "Never",
+   "c1_link x l1_link": "Checked",
+   "c1_link x l2_link": "Checked",
+   "c1_link x shoulder_link": "Adjacent",
+   "c1_link x wrist_1_link": "Never",
+   "c1_link x wrist_2_link": "Never",
+   "c2_link x elbow_link": "Adjacent",
+   "c2_link x l1_link": "Checked",
+   "c2_link x l2_link": "Never",
+   "c2_link x shoulder_link": "Checked",
+   "c2_link x wrist_1_link": "Never",
+   "c2_link x wrist_2_link": "Never",
+   "elbow_link x l1_link": "Default",
+   "elbow_link x l2_link": "Adjacent",
+   "elbow_link x shoulder_link": "Never",
+   "elbow_link x wrist_1_link": "Never",
+   "elbow_link x wrist_2_link": "Never",
+   "l1_link x l2_link": "Adjacent",
+   "l1_link x shoulder_link": "Adjacent",
+   "l1_link x wrist_1_link": "Never",
+   "l1_link x wrist_2_link": "Never",
+   "l2_link x shoulder_link": "Checked",
+   "l2_link x wrist_1_link": "Adjacent",
+   "l2_link x wrist_2_link": "Never",
+   "shoulder_link x wrist_1_link": "Checked",
+   "shoulder_link x wrist_2_link": "Checked",
+   "wrist_1_link x wrist_2_link": "Adjacent"
+  },
+  "open_tree": {
+   "arm_base_link x c1_link": "Never",
+   "arm_base_link x c2_link": "Never",
+   "arm_base_link x elbow_link": "Never",
+   "arm_base_link x l1_link": "Never",
+   "arm_base_link x l2_link": "Checked",
+   "arm_base_link x shoulder_link": "Adjacent",
+   "arm_base_link x wrist_1_link": "Checked",
+   "arm_base_link x wrist_2_link": "Checked",
+   "c1_link x c2_link": "Adjacent",
+   "c1_link x elbow_link": "Checked",
+   "c1_link x l1_link": "Checked",
+   "c1_link x l2_link": "Checked",
+   "c1_link x shoulder_link": "Adjacent",
+   "c1_link x wrist_1_link": "Never",
+   "c1_link x wrist_2_link": "Never",
+   "c2_link x elbow_link": "Default",
+   "c2_link x l1_link": "Checked",
+   "c2_link x l2_link": "Checked",
+   "c2_link x shoulder_link": "Checked",
+   "c2_link x wrist_1_link": "Never",
+   "c2_link x wrist_2_link": "Never",
+   "elbow_link x l1_link": "Default",
+   "elbow_link x l2_link": "Adjacent",
+   "elbow_link x shoulder_link": "Never",
+   "elbow_link x wrist_1_link": "Never",
+   "elbow_link x wrist_2_link": "Never",
+   "l1_link x l2_link": "Adjacent",
+   "l1_link x shoulder_link": "Adjacent",
+   "l1_link x wrist_1_link": "Never",
+   "l1_link x wrist_2_link": "Never",
+   "l2_link x shoulder_link": "Checked",
+   "l2_link x wrist_1_link": "Adjacent",
+   "l2_link x wrist_2_link": "Never",
+   "shoulder_link x wrist_1_link": "Checked",
+   "shoulder_link x wrist_2_link": "Checked",
+   "wrist_1_link x wrist_2_link": "Adjacent"
+  }
+ },
+ "cad_bridging": {
+  "right, bridge=rigid": {
+   "bodies": [
+    "arm_base_link",
+    "shoulder_link",
+    "l1_link",
+    "l2_link"
+   ],
+   "closure_adjacent": [],
+   "shoulder_x_l2": "Checked",
+   "shoulder_x_l2_contacts": 76,
+   "verdicts": {
+    "Adjacent": 3,
+    "Default": 0,
+    "Always": 0,
+    "Never": 1,
+    "Checked": 2
+   }
+  },
+  "right, bridge=moveit": {
+   "bodies": [
+    "arm_base_link",
+    "shoulder_link",
+    "l1_link",
+    "l2_link"
+   ],
+   "closure_adjacent": [
+    [
+     "l2_link",
+     "shoulder_link"
+    ]
+   ],
+   "shoulder_x_l2": "Adjacent",
+   "shoulder_x_l2_contacts": 76,
+   "verdicts": {
+    "Adjacent": 4,
+    "Default": 0,
+    "Always": 0,
+    "Never": 1,
+    "Checked": 1
+   }
+  },
+  "left (reflect -1), bridge=rigid": {
+   "bodies": [
+    "arm_base_link",
+    "shoulder_link",
+    "l1_link",
+    "l2_link"
+   ],
+   "closure_adjacent": [],
+   "shoulder_x_l2": "Checked",
+   "shoulder_x_l2_contacts": 103,
+   "verdicts": {
+    "Adjacent": 3,
+    "Default": 0,
+    "Always": 0,
+    "Never": 1,
+    "Checked": 2
+   }
+  },
+  "left (reflect -1), bridge=moveit": {
+   "bodies": [
+    "arm_base_link",
+    "shoulder_link",
+    "l1_link",
+    "l2_link"
+   ],
+   "closure_adjacent": [
+    [
+     "l2_link",
+     "shoulder_link"
+    ]
+   ],
+   "shoulder_x_l2": "Adjacent",
+   "shoulder_x_l2_contacts": 103,
+   "verdicts": {
+    "Adjacent": 4,
+    "Default": 0,
+    "Always": 0,
+    "Never": 1,
+    "Checked": 1
+   }
+  }
+ },
+ "srdf": "docs/bam_fb-2026-11-23.srdf",
+ "samples": 10000,
+ "seed": 0
+}
