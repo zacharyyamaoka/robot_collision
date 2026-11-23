@@ -59,15 +59,22 @@ def test_fast_does_less_narrowphase_work(name):
 
 
 def test_far_apart_bodies_cost_fast_no_narrowphase_at_all():
-    """The swept-box idea: two arms 3 m apart never need a single narrowphase call."""
+    """The swept-box idea: two arms 3 m apart never need a single narrowphase call.
+
+    Amended 2026-11-23 (spec change, Zach): "We are not interested in two arm to arm collision ... any
+    kinda like grounded links we should check against, but not things that change." So a moving link
+    of one robot against a moving link of another is left to runtime (Checked, never sampled); against
+    a grounded body (a base, the scene) it is judged like any pair, here Never by its swept box."""
     got = run("two_planar_arms", 0, "fast")
     ref = run("two_planar_arms", 0, "brute")
     assert ref.stats["narrowphase_calls"] >= 3 * got.stats["narrowphase_calls"]
     names = got.body_names
-    for (i, j), verdict in zip(got.pairs.tolist(), got.verdict, strict=True):
+    runtime = got.independent
+    assert runtime is not None and runtime.any()
+    for k, ((i, j), verdict) in enumerate(zip(got.pairs.tolist(), got.verdict, strict=True)):
         a, b = names[i], names[j]
         if a.startswith("far_") != b.startswith("far_") and "floor" not in (a, b):
-            assert verdict == "Never", (a, b)
+            assert verdict == ("Checked" if runtime[k] else "Never"), (a, b)
     assert got.stats.get("pairs_pruned_by_swept_boxes", 0) > 0
 
 
