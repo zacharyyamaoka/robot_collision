@@ -1,0 +1,34 @@
+# robot-sdk declaration: the shared types this package's public API takes (consumes) and gives (produces),
+# each with the symbols that are the contract. Checked against the code by robot_sdk's
+# `python -m tools.sdk_graph check` (docs/graph-schema.md in github.com/zacharyyamaoka/robot_sdk).
+schema = "robot-sdk-declaration/1"
+role = "library"
+layer = "leaf"
+one_line = "Allowed Collision Matrix for any robot, robots, or robot + scene"
+summary = "Computes the Allowed Collision Matrix (SRDF disable_collisions) for one robot, several robots, or a robot and its scene: a robot description, or your own pure FK function plus bodies, in; a robot_msgs AllowedCollisionMatrix out, proved equal to brute force. Closed linkages (five-bar, delta) work through the description's own expand(q). Viewed in viser with a floating matrix window."
+use_when = "Which link pairs to collision-check, generating an SRDF, viewing a robot's collision pairs."
+
+# Where to read more. github and pypi are required; the rest are what this package has.
+# The GitHub repo and Pages site appear when Zach runs tools/publish.sh (a first public push is his call).
+[links]
+github = "https://github.com/zacharyyamaoka/robot_collision"
+pypi = "https://pypi.org/project/robot-collision/"
+site = "https://zacharyyamaoka.github.io/robot_collision/"
+
+[[consumes]]
+type = "robot_msgs.shape.Mesh"
+symbols = [
+  "robot_collision.geometry.coal_geometry",
+]
+
+[[consumes]]
+type = "robot_msgs.shape.SolidPrimitive"
+symbols = [
+  "robot_collision.geometry.coal_geometry",
+]
+
+[[produces]]
+type = "robot_msgs.manipulation.AllowedCollisionMatrix"
+symbols = [
+  "robot_collision.analysis.CollisionAnalysis.acm",
+]
