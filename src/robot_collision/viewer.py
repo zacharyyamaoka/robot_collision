@@ -1173,8 +1173,10 @@ def _sources(extra: Mapping[str, Callable[[], World]] | None = None) -> dict[str
 def _make_viewer(port: int, host: str, title: str):
     from viser_3d_viewer import Viewer, ViewerConfig
 
+    # WHY dark_mode="auto": each tab follows its reader's light/dark scheme (<html data-theme> pins it); it
+    # was viser-3d-viewer's dark default, a dark page under a light OS (Zach, 2026-11-30).
     viewer = Viewer(ViewerConfig(host=host, port=port, title=title, control_width="large",
-                                 home_direction=(1.0, -1.2, 1.5)))
+                                 home_direction=(1.0, -1.2, 1.5), dark_mode="auto"))
     # WHY wider than viser's default: the matrix's cells scale with the panel (25 bodies need
     # ~440 px). viser 1.1.1 lets the user drag the docked region wider still (RegionResizer).
     viewer.server.gui.main_panel.set_width(PANEL_WIDTH_PX)
